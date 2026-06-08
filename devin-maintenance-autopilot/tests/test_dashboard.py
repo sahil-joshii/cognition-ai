@@ -1,6 +1,23 @@
+"""Tests for the dashboard and report routes.
+
+No real GitHub API calls — uses mocked httpx responses.
+"""
+
 import os
 import glob
-import re
+from unittest.mock import patch, MagicMock
+
+import httpx
+
+from tests.test_github_sync import MOCK_ISSUES, MOCK_PRS, _mock_gh_get
+
+
+def _sync(client, settings):
+    """Helper: run GitHub sync with mocked API."""
+    settings.github_token = "test-token"
+    settings.target_repo_full_name = "sahil-joshii/superset"
+    with patch("app.github_sync.httpx.get", side_effect=_mock_gh_get):
+        client.post("/sync/github")
 
 
 def test_dashboard_returns_html(client):
@@ -8,11 +25,20 @@ def test_dashboard_returns_html(client):
     assert resp.status_code == 200
     assert "text/html" in resp.headers["content-type"]
     assert "Autonomous Maintenance Control Plane" in resp.text
-    assert "Policy-gated Devin execution" in resp.text
 
 
-def test_dashboard_has_metric_strip(client):
-    """Dashboard should contain the executive metric labels."""
+def test_dashboard_empty_state(client):
+    """Empty DB should show instructions to run sync."""
+    resp = client.get("/dashboard")
+    body = resp.text
+    assert "No tasks synced yet" in body
+    assert "POST" in body
+    assert "/sync/github" in body
+
+
+def test_dashboard_has_metric_strip(client, settings):
+    """Dashboard should contain the executive metric labels after sync."""
+    _sync(client, settings)
     resp = client.get("/dashboard")
     body = resp.text
     for label in [
@@ -26,24 +52,27 @@ def test_dashboard_has_metric_strip(client):
         assert label in body, f"Missing metric label: {label}"
 
 
-def test_dashboard_has_pipeline_stages(client):
+def test_dashboard_has_pipeline_stages(client, settings):
     """Dashboard should contain the pipeline bar stages."""
+    _sync(client, settings)
     resp = client.get("/dashboard")
     body = resp.text
     for stage in ["Intake", "Policy Triage", "Devin Session", "PR Opened", "Evidence Captured"]:
         assert stage in body, f"Missing pipeline stage: {stage}"
 
 
-def test_dashboard_has_filter_chips(client):
+def test_dashboard_has_filter_chips(client, settings):
     """Dashboard should contain client-side filter chips."""
+    _sync(client, settings)
     resp = client.get("/dashboard")
     body = resp.text
     for chip in ["All", "Auto-fix", "Needs human", "Completed", "Security", "Testing", "Docs"]:
         assert chip in body, f"Missing filter chip: {chip}"
 
 
-def test_dashboard_has_footer(client):
+def test_dashboard_has_footer(client, settings):
     """Dashboard should have a footer status bar."""
+    _sync(client, settings)
     resp = client.get("/dashboard")
     body = resp.text
     assert "high-risk autonomous changes" in body.lower()
@@ -51,12 +80,9 @@ def test_dashboard_has_footer(client):
     assert "held for human input" in body.lower()
 
 
-def test_dashboard_with_seeded_live_evidence(client):
-    """Seed live evidence and verify dashboard shows all 4 lanes correctly."""
-    seed_resp = client.post("/seed/live-evidence")
-    assert seed_resp.status_code == 200
-    assert seed_resp.json()["seeded"] == 4
-
+def test_dashboard_with_synced_data(client, settings):
+    """Sync from GitHub and verify dashboard shows all 4 lanes correctly."""
+    _sync(client, settings)
     resp = client.get("/dashboard")
     assert resp.status_code == 200
     body = resp.text
@@ -78,14 +104,14 @@ def test_dashboard_with_seeded_live_evidence(client):
     assert "security" in body.lower()
 
 
-def test_dashboard_shows_3_prs_and_3_sessions_from_seed(client):
-    """Seeded data should show 3 PRs opened and 3 sessions started."""
-    client.post("/seed/live-evidence")
+def test_dashboard_shows_3_prs_and_3_sessions(client, settings):
+    """Synced data should show 3 PRs opened and 3 sessions started."""
+    _sync(client, settings)
     resp = client.get("/dashboard")
     body = resp.text
 
     # The metric card should show 3 PRs opened
-    assert ">3<" in body.replace(" ", "")  # matches <div class="value">3</div>
+    assert ">3<" in body.replace(" ", "")
 
     # Footer should show 3 review-ready PRs
     assert "3 review-ready PRs" in body
@@ -94,16 +120,12 @@ def test_dashboard_shows_3_prs_and_3_sessions_from_seed(client):
     assert "1 scanner-driven finding" in body
 
 
-def test_dashboard_security_lane_is_preflight_approved(client):
-    """Security lane should show as human-approved after preflight, not rejected."""
-    client.post("/seed/live-evidence")
+def test_dashboard_security_lane_is_preflight_approved(client, settings):
+    """Security lane should show as human-approved after preflight."""
+    _sync(client, settings)
     resp = client.get("/dashboard")
     body = resp.text
-
-    # The security row should have "Preflight Approved" badge
     assert "Preflight Approved" in body
-    # It should NOT show as "Rejected" for the security lane
-    # (there should be no REJECT_TOO_RISKY in the seeded data)
     assert "Rejected" not in body
 
 
@@ -115,10 +137,8 @@ def test_dashboard_template_has_no_hardcoded_urls():
     with open(template_path) as f:
         content = f.read()
 
-    # No hardcoded GitHub PR/issue URLs
     assert "github.com/sahil-joshii/superset/pull/" not in content
     assert "github.com/sahil-joshii/superset/issues/" not in content
-    # No hardcoded Devin session URLs
     assert "app.devin.ai/sessions/" not in content
 
 
@@ -135,9 +155,9 @@ def test_report_has_no_hardcoded_urls():
     assert "app.devin.ai/sessions/" not in content
 
 
-def test_dashboard_high_risk_auto_changes_zero(client):
-    """High-risk autonomous changes should be 0 even with seeded data."""
-    client.post("/seed/live-evidence")
+def test_dashboard_high_risk_auto_changes_zero(client, settings):
+    """High-risk autonomous changes should be 0 even after sync."""
+    _sync(client, settings)
     report = client.get("/report").json()
     assert report["high_risk_autonomous_changes"] == 0
 
@@ -145,7 +165,6 @@ def test_dashboard_high_risk_auto_changes_zero(client):
 def test_no_coaching_artifacts_in_docs():
     """No coaching notes or presentation scripts should remain in docs."""
     project_root = os.path.join(os.path.dirname(__file__), "..")
-    # DEMO_SCRIPT.md should not exist
     assert not os.path.exists(os.path.join(project_root, "docs", "DEMO_SCRIPT.md")), \
         "docs/DEMO_SCRIPT.md should be deleted"
 

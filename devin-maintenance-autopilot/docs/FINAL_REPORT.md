@@ -15,7 +15,7 @@ lifecycle, and report outcomes to engineering leadership.
 **Devin Maintenance Autopilot** is an **Autonomous Maintenance Control Plane** —
 a policy-driven FastAPI service that:
 
-1. Receives GitHub issue events (webhook or simulation endpoint).
+1. Receives GitHub issue events (webhook, simulation, or live GitHub sync).
 2. Filters for issues labeled `devin-ready` (the only human gate).
 3. **Triages risk** with a deterministic policy layer: `AUTO_FIX`,
    `NEEDS_HUMAN_APPROVAL`, or `REJECT_TOO_RISKY` — no LLM, fully auditable.
@@ -55,9 +55,9 @@ Superset (or any repository). Devin is the execution engine. Changing
     └───────────────────────────────────────────┘
 ```
 
-**16 modules** | **41 tests** | **9 endpoints** | Dockerfile + docker-compose |
+**17 modules** | **66 tests** | **10 endpoints** | Dockerfile + docker-compose |
 Policy triage | Verification plans | Post-run evidence | Leadership dashboard |
-Simulation mode (zero credits) | Full architecture docs at `docs/ARCHITECTURE.md`
+GitHub sync (real data) | Simulation mode (zero credits) | Full architecture docs at `docs/ARCHITECTURE.md`
 
 ## Live Demo Evidence
 
@@ -157,13 +157,17 @@ POST /tasks/1/refresh
 → {"status":"completed", "evidence":{"files_changed":"documentation files",
    "code_files_changed":"none", "outcome":"review-ready PR"}}
 
+POST /sync/github  (sync real issues + PRs from GitHub API)
+→ {"repo":"sahil-joshii/superset", "issues_found":5, "prs_found":3,
+   "prs_mapped":3, "tasks_created":5, "tasks_updated":0}
+
 GET  /report
-→ {"issues_triaged":3, "auto_approved":2, "needs_human":1,
-   "sessions_started":2, "prs_opened":1, "success_rate":1.0,
-   "estimated_engineer_minutes_saved":30.0,
+→ {"issues_triaged":5, "auto_approved":4, "human_approved_after_preflight":1,
+   "sessions_started":3, "prs_opened":3, "success_rate":1.0,
+   "estimated_engineer_minutes_saved":90.0,
    "high_risk_autonomous_changes":0, "tasks":[...]}
 
-GET  /dashboard  → (server-rendered HTML with cards + task table)
+GET  /dashboard  → (server-rendered HTML with metrics + pipeline + task table)
 ```
 
 ### What the `/metrics` endpoint answers for leadership
@@ -236,8 +240,8 @@ GET  /dashboard  → (server-rendered HTML with cards + task table)
 
 - [x] **Automation repo** — [PR #1](https://github.com/sahil-joshii/cognition-ai/pull/1)
   - [x] Working Dockerized FastAPI project (16 modules, 9 endpoints)
-  - [x] 41 passing tests (isolated, simulation mode, zero credentials)
-  - [x] Deterministic policy triage (AUTO_FIX / NEEDS_HUMAN / REJECT)
+  - [x] 66 passing tests (isolated, mocked GitHub API, zero credentials)
+  - [x] Deterministic policy triage (AUTO_FIX / NEEDS_HUMAN / REJECT / HUMAN_APPROVED_AFTER_PREFLIGHT)
   - [x] Verification plan generator per task type
   - [x] Post-run evidence capture (files, tests, outcome, risk)
   - [x] Leadership report (`GET /report`) + dashboard (`GET /dashboard`)
@@ -248,6 +252,7 @@ GET  /dashboard  → (server-rendered HTML with cards + task table)
   - [x] `docs/FINAL_REPORT.md` (this document)
   - [x] `sample_payloads/` (3 sample payloads)
   - [x] Simulation endpoint (`POST /simulate/issue`)
+  - [x] GitHub sync endpoint (`POST /sync/github`) — real data, no seed fixtures
 - [x] **Superset fork** — [sahil-joshii/superset](https://github.com/sahil-joshii/superset)
   - [x] 4 issues created with `devin-ready` label (#2 docs, #3 tests, #7 security, #4 ambiguous)
   - [x] 3 Devin PRs opened (#5 docs, #6 tests, #8 security)
@@ -259,4 +264,5 @@ GET  /dashboard  → (server-rendered HTML with cards + task table)
   - [x] Observability comments auto-posted on issue threads
 - [x] **Live evidence**
   - [x] All artifact links collected in README + this report
-  - [x] Dashboard + report endpoints reflect real execution data
+  - [x] Dashboard + report driven by real GitHub sync — no hardcoded URLs
+  - [x] Security lane correctly shown as HUMAN_APPROVED_AFTER_PREFLIGHT

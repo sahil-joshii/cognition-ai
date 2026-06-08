@@ -227,23 +227,40 @@ pytest
 All tests run against an isolated in-memory database in simulation mode. No
 network calls, no credentials, no credits.
 
-## Demo seed
+## Syncing real GitHub state
 
-Demo seed data loads the live artifacts produced during the take-home so the
-dashboard can be viewed reproducibly without re-running paid Devin sessions.
+The dashboard and report are driven by real GitHub data — no hardcoded
+artifacts or seed fixtures. Sync issues and PRs from any target repo:
 
 ```bash
-# Option 1: API endpoint (while the server is running)
-curl -X POST http://localhost:8000/seed/live-evidence
+# Set environment variables
+export GITHUB_TOKEN=<your-fine-grained-PAT>
+export TARGET_REPO_FULL_NAME=sahil-joshii/superset
 
-# Option 2: CLI (standalone, no running server needed)
-PYTHONPATH=. python -m app.demo_seed
+# Start the server
+uvicorn app.main:app
+
+# Sync issues + PRs from GitHub
+curl -X POST http://localhost:8000/sync/github
+
+# Open the dashboard
+open http://localhost:8000/dashboard
 ```
 
-The seed is idempotent — it skips tasks that already exist.
+The sync endpoint:
+1. Fetches issues with the `devin-ready` label from the target repo
+2. Fetches all PRs (open + closed)
+3. Maps PRs to issues via `#N` references in title/body and branch names
+4. Runs deterministic policy triage on each issue
+5. Extracts Devin session URLs from PR bodies
+6. Upserts Task records in the database
 
-- **Production path:** webhook / simulation / API creates and updates tasks.
-- **Demo path:** seed data loads previously produced live evidence.
+If a high-risk issue already has a completed PR, the sync infers
+`HUMAN_APPROVED_AFTER_PREFLIGHT` — the policy flagged it as risky, but a
+human approved the bounded remediation after preflight analysis.
+
+The sync is idempotent — running it again updates existing records without
+duplicating them.
 
 ## Documentation
 

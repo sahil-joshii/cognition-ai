@@ -4,7 +4,7 @@ Endpoints:
     GET  /health
     POST /events/github          (real GitHub webhook, HMAC-verified)
     POST /simulate/issue         (local simulation for demos/tests)
-    POST /seed/live-evidence     (load live take-home artifacts into DB)
+    POST /sync/github            (sync real issues+PRs from GitHub API)
     GET  /tasks
     GET  /tasks/{task_id}
     POST /tasks/{task_id}/refresh
@@ -202,28 +202,25 @@ def simulate_issue(
     return handle_issue_event(db, event, settings, devin, github)
 
 
-@app.post("/seed/live-evidence")
-def seed_live_evidence(db: Session = Depends(get_session)):
-    """Load the live artifacts produced during the take-home into the DB.
+@app.post("/sync/github")
+def sync_github(
+    db: Session = Depends(get_session),
+    settings: Settings = Depends(get_settings),
+):
+    """Sync issues and PRs from GitHub into the app database.
 
-    Idempotent: skips tasks that already exist for the same (repo, issue_number).
-    This is the demo path — the production path uses webhooks and /simulate.
+    Fetches issues with the required label and open/closed PRs from the target
+    repo, maps PRs to issues, runs policy triage, and upserts Task records.
+    The dashboard and report then render from this real GitHub state.
     """
-    from .demo_seed import seed
+    from .github_sync import sync_from_github
 
-    created = seed(db)
-    return {
-        "seeded": len(created),
-        "tasks": [
-            {
-                "issue_number": t.issue_number,
-                "title": t.issue_title,
-                "decision": t.triage_decision,
-                "status": t.status.value,
-            }
-            for t in created
-        ],
-    }
+    try:
+        return sync_from_github(db, settings)
+    except ValueError as exc:
+        raise HTTPException(status_code=400, detail=str(exc)) from exc
+    except Exception as exc:
+        raise HTTPException(status_code=500, detail=str(exc)) from exc
 
 
 @app.get("/tasks", response_model=list[TaskOut])

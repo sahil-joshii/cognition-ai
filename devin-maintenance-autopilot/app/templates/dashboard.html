@@ -165,6 +165,24 @@
 
 <div class="main">
 
+{% if report.issues_triaged == 0 %}
+<!-- Empty state -->
+<div style="text-align:center;padding:80px 20px;color:var(--text-secondary)">
+  <div style="font-size:48px;margin-bottom:16px;opacity:.5">⚙</div>
+  <h2 style="color:var(--text-primary);margin-bottom:8px">No tasks synced yet</h2>
+  <p style="max-width:500px;margin:0 auto 24px;line-height:1.6">
+    Sync issues and PRs from GitHub to populate the dashboard.
+  </p>
+  <div style="background:var(--surface);border:1px solid var(--border);border-radius:var(--radius-lg);padding:20px;max-width:500px;margin:0 auto;text-align:left;font-family:monospace;font-size:13px;line-height:1.8">
+    <div style="color:var(--text-muted)"># Set environment variables</div>
+    <div>export GITHUB_TOKEN=&lt;your-token&gt;</div>
+    <div>export TARGET_REPO_FULL_NAME=owner/repo</div>
+    <div style="margin-top:8px;color:var(--text-muted)"># Sync from GitHub</div>
+    <div>curl -X POST http://localhost:8000/sync/github</div>
+    <div style="margin-top:8px;color:var(--text-muted)"># Then reload this page</div>
+  </div>
+</div>
+{% else %}
 <!-- Executive metric strip -->
 <div class="metrics">
   <div class="metric neutral">
@@ -352,6 +370,7 @@
 </table>
 </div>
 
+{% endif %}
 </div><!-- /main -->
 
 <!-- Footer status bar -->
