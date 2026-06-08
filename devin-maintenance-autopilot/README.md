@@ -227,13 +227,10 @@ pytest
 All tests run against an isolated in-memory database in simulation mode. No
 network calls, no credentials, no credits.
 
-## Demo script
-
-See [`docs/DEMO_SCRIPT.md`](docs/DEMO_SCRIPT.md) for a scripted 5-minute
-walkthrough (What → How → Why → When).
+## Documentation
 
 See [`docs/FINAL_REPORT.md`](docs/FINAL_REPORT.md) for the complete project
-report with live evidence, business impact, and submission checklist.
+report with live evidence, business impact, and safety controls.
 
 ## Security and safety controls
 

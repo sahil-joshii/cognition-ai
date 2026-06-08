@@ -245,19 +245,18 @@ GET  /dashboard  → (server-rendered HTML with cards + task table)
   - [x] `Dockerfile` + `docker-compose.yml`
   - [x] `README.md` with all required sections
   - [x] `docs/ARCHITECTURE.md` (diagram, lifecycle, module map)
-  - [x] `docs/DEMO_SCRIPT.md` (polished 5-minute Loom script)
   - [x] `docs/FINAL_REPORT.md` (this document)
   - [x] `sample_payloads/` (3 sample payloads)
   - [x] Simulation endpoint (`POST /simulate/issue`)
 - [x] **Superset fork** — [sahil-joshii/superset](https://github.com/sahil-joshii/superset)
-  - [x] 3 issues created with `devin-ready` label
-  - [x] Issue #2 attempted by Devin
-  - [x] PR #5 created by Devin, referencing issue #2
+  - [x] 4 issues created with `devin-ready` label (#2 docs, #3 tests, #7 security, #4 ambiguous)
+  - [x] 3 Devin PRs opened (#5 docs, #6 tests, #8 security)
+  - [x] 1 task correctly held for human review (#4 ambiguous)
 - [x] **Devin platform integration**
-  - [x] Real v3 API session created via service user key
+  - [x] 3 real v3 API sessions created via service user key
   - [x] Playbook "Maintenance Issue Remediation" created and attached
-  - [x] Session tags (`maintenance-autopilot`, `issue-2`) applied
-  - [x] Observability comment auto-posted on issue thread
-- [x] **Demo material**
-  - [x] 5-minute Loom script (What / How / Why / When)
-  - [x] All live artifact links collected in README + this report
+  - [x] Session tags (`maintenance-autopilot`, `issue-N`) applied
+  - [x] Observability comments auto-posted on issue threads
+- [x] **Live evidence**
+  - [x] All artifact links collected in README + this report
+  - [x] Dashboard + report endpoints reflect real execution data
