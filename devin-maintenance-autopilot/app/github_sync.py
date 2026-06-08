@@ -41,8 +41,15 @@ def _gh_get(url: str, headers: dict, params: dict | None = None) -> list[dict]:
     params = dict(params or {})
     params.setdefault("per_page", "100")
     while url:
-        resp = httpx.get(url, headers=headers, params=params, timeout=30.0)
-        resp.raise_for_status()
+        try:
+            resp = httpx.get(url, headers=headers, params=params, timeout=30.0)
+            resp.raise_for_status()
+        except httpx.HTTPStatusError as exc:
+            logger.error("GitHub API %d for %s", exc.response.status_code, url)
+            raise
+        except httpx.RequestError as exc:
+            logger.error("GitHub API request error for %s: %s", url, exc)
+            raise
         results.extend(resp.json())
         # follow pagination
         url = resp.links.get("next", {}).get("url")
@@ -150,6 +157,8 @@ def sync_from_github(db: Session, settings: Settings) -> dict:
     headers = _gh_headers(settings)
     base = settings.github_api_base
 
+    logger.info("sync started for %s", repo)
+
     # 1. Fetch issues with the required label
     issues = _gh_get(
         f"{base}/repos/{repo}/issues",
@@ -162,6 +171,7 @@ def sync_from_github(db: Session, settings: Settings) -> dict:
     )
     # Filter out PRs (GitHub API returns PRs as issues too)
     issues = [i for i in issues if "pull_request" not in i]
+    logger.info("fetched %d issue(s) with label '%s'", len(issues), settings.required_label)
 
     # Filter out issues with exclusion labels (duplicate, superseded, etc.)
     def _has_exclude_label(iss: dict) -> bool:
@@ -185,8 +195,11 @@ def sync_from_github(db: Session, settings: Settings) -> dict:
         else:
             excluded.append(iss)
     issues = list(title_best.values())
+    if excluded:
+        logger.info("excluded %d issue(s) (labels/dedup)", len(excluded))
 
     # 2. Fetch all PRs (open + closed)
+    logger.info("fetching pull requests")
     prs = _gh_get(
         f"{base}/repos/{repo}/pulls",
         headers,
@@ -195,6 +208,7 @@ def sync_from_github(db: Session, settings: Settings) -> dict:
 
     # 3. Map PRs to issues
     pr_map = _map_prs_to_issues(issues, prs)
+    logger.info("mapped %d PR(s) to issues out of %d total PRs", len(pr_map), len(prs))
 
     # 4. Upsert Task records
     created = 0
@@ -216,6 +230,10 @@ def sync_from_github(db: Session, settings: Settings) -> dict:
 
         # Run policy triage
         result = triage(title, body, labels)
+        logger.info(
+            "issue #%d: decision=%s  risk=%d (%s)",
+            issue_number, result.decision.value, result.risk_score, result.risk_level.value,
+        )
 
         # Check for matched PR
         matched_pr = pr_map.get(issue_number)
@@ -226,6 +244,7 @@ def sync_from_github(db: Session, settings: Settings) -> dict:
         evidence = None
 
         if matched_pr:
+            logger.info("issue #%d → PR #%s", issue_number, matched_pr.get("number", "?"))
             pr_url = matched_pr.get("html_url")
             pr_body = matched_pr.get("body", "") or ""
 
@@ -326,6 +345,11 @@ def sync_from_github(db: Session, settings: Settings) -> dict:
             created += 1
 
     db.commit()
+
+    logger.info(
+        "sync complete: %d issue(s), %d excluded, %d PR(s) mapped, %d created, %d updated",
+        len(issues), len(excluded), len(pr_map), created, updated,
+    )
 
     return {
         "repo": repo,

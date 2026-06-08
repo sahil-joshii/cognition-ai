@@ -20,6 +20,7 @@
               │              Devin Maintenance Autopilot (FastAPI)        │
               │                                                            │
               │  POST /events/github ──┐        POST /simulate/issue ──┐   │
+              │  POST /sync/github ────┤ (bulk import from GitHub API)     │
               │                        ▼                               ▼   │
               │                 ┌──────────────┐  eligibility (devin-ready,│
               │                 │  services.py │  not a PR, dedupe)        │
@@ -36,7 +37,8 @@
               │  └──────────────┘                                         │
               │                                                            │
               │  GET /tasks   GET /tasks/{id}   POST /tasks/{id}/refresh   │
-              │  GET /metrics  ◄─────────────── leadership observability   │
+              │  GET /metrics   GET /report   GET /dashboard               │
+              │  ◄─────────────────────────── leadership observability      │
               └────────────────────────────────────────────────────────────┘
                                           │
                                    ┌──────▼───────┐
@@ -46,8 +48,9 @@
 
 ## Request lifecycle
 
-1. **Trigger.** A real GitHub webhook (`POST /events/github`) or the local
-   simulation endpoint (`POST /simulate/issue`) delivers an issue event.
+1. **Trigger.** A real GitHub webhook (`POST /events/github`), the local
+   simulation endpoint (`POST /simulate/issue`), or a bulk sync
+   (`POST /sync/github`) delivers issue events.
 2. **Verify.** Webhook payloads are HMAC-verified against `GITHUB_WEBHOOK_SECRET`.
 3. **Eligibility.** `eligibility.py` accepts only issues (not PRs) with action in
    `{opened, labeled, reopened}` that carry the `devin-ready` label.
