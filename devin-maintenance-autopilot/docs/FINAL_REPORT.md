@@ -55,7 +55,7 @@ Superset (or any repository). Devin is the execution engine. Changing
     └───────────────────────────────────────────┘
 ```
 
-**17 modules** | **66 tests** | **10 endpoints** | Dockerfile + docker-compose |
+**18 modules** | **68 tests** | **10 endpoints** | Dockerfile + docker-compose |
 Policy triage | Verification plans | Post-run evidence | Leadership dashboard |
 GitHub sync (real data) | Simulation mode (zero credits) | Full architecture docs at `docs/ARCHITECTURE.md`
 
@@ -239,8 +239,8 @@ GET  /dashboard  → (server-rendered HTML with metrics + pipeline + task table)
 ## Submission Checklist
 
 - [x] **Automation repo** — [PR #1](https://github.com/sahil-joshii/cognition-ai/pull/1)
-  - [x] Working Dockerized FastAPI project (16 modules, 9 endpoints)
-  - [x] 66 passing tests (isolated, mocked GitHub API, zero credentials)
+  - [x] Working Dockerized FastAPI project (18 modules, 10 endpoints)
+  - [x] 68 passing tests (isolated, mocked GitHub API, zero credentials)
   - [x] Deterministic policy triage (AUTO_FIX / NEEDS_HUMAN / REJECT / HUMAN_APPROVED_AFTER_PREFLIGHT)
   - [x] Verification plan generator per task type
   - [x] Post-run evidence capture (files, tests, outcome, risk)

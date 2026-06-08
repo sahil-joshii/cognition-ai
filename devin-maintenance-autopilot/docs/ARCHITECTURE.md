@@ -110,5 +110,6 @@
 | `app/github_client.py`| Issue comment client (best-effort)                      |
 | `app/services.py`   | Orchestration: event → triage → verify → dispatch → evidence |
 | `app/metrics.py`    | Aggregate tasks into operational metrics                  |
+| `app/github_sync.py`| GitHub API sync: fetch issues/PRs, map, triage, upsert   |
 | `app/webhook.py`    | HMAC signature verification                               |
 | `app/templates/dashboard.html` | Jinja2 leadership dashboard template        |
