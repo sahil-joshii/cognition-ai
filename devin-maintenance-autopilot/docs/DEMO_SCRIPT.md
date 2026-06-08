@@ -61,12 +61,21 @@ execution engine; this app is the policy, orchestration & observability layer.*
    > "The app announced that Devin picked up the issue with risk score
    > and triage decision — anyone watching sees it in real time."
 
-6. **(Second live session)** Show [issue #3](https://github.com/sahil-joshii/superset/issues/3)
+6. **(Second live session — tests)** Show [issue #3](https://github.com/sahil-joshii/superset/issues/3)
    and [PR #6](https://github.com/sahil-joshii/superset/pull/6):
-   > "We ran a second session — this one adding unit tests for a pure utility
-   > function. Same pipeline: preflight triage → AUTO_FIX → Devin session →
-   > clean test-only PR. 5 tests, 0.64s, zero production code changes.
+   > "Second session — unit tests for a pure utility function. Same pipeline:
+   > preflight triage → AUTO_FIX → Devin session → clean test-only PR. 5 tests,
+   > 0.64s, zero production code changes.
    > [Session](https://app.devin.ai/sessions/767e3ba32a4f4583a8b507f633d18bd6)."
+
+7. **(Third live session — security scanner)** Show [issue #7](https://github.com/sahil-joshii/superset/issues/7)
+   and [PR #8](https://github.com/sahil-joshii/superset/pull/8):
+   > "Third session — scanner-driven security remediation. `pip-audit` found 5 CVEs
+   > in PyJWT 2.12.0. The control plane dispatched Devin. Devin bumped one version
+   > pin: `pyjwt==2.12.0` → `pyjwt==2.13.0`. One file, one line. pip-audit now
+   > shows clean. [Session](https://app.devin.ai/sessions/ce28192fa3c7485da3613b3cf1f82cae).
+   > Three different issue types — docs, tests, security — all flowing through the
+   > same pipeline."
 
 ---
 
@@ -90,9 +99,10 @@ execution engine; this app is the policy, orchestration & observability layer.*
    ```bash
    curl localhost:8000/report | python3 -m json.tool
    ```
-   > "`issues_triaged: 3, auto_approved: 2, needs_human: 1, success_rate: 1.0,
-   > estimated_engineer_minutes_saved: 30.` Per-task evidence with risk scores,
-   > triage reasons, verification plans, and outcome."
+   > "`issues_triaged: 4, auto_approved: 3, needs_human: 1, success_rate: 1.0,
+   > sessions_started: 3, prs_opened: 3, estimated_engineer_minutes_saved: 45.`
+   > Per-task evidence with risk scores, triage reasons, verification plans,
+   > and outcome. Four lanes: docs, tests, security, needs_human."
 
 4. **[Show: `GET /dashboard` in browser]**
    Open `localhost:8000/dashboard` — the leadership dashboard:

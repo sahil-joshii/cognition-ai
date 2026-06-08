@@ -104,12 +104,32 @@ curl -X POST "https://api.devin.ai/v3/organizations/$DEVIN_ORG_ID/sessions" \
 # Response: {"session_id": "7afab35c...", "status": "new"}
 ```
 
-### Additional Superset issues
+### Session 3: Issue #7 → PyJWT security patch (scanner-driven)
 
-| # | Title | Risk | Status |
-|---|-------|------|--------|
-| [#3](https://github.com/sahil-joshii/superset/issues/3) | Add unit tests for a small pure utility function | Low | Completed → [PR #6](https://github.com/sahil-joshii/superset/pull/6) |
-| [#4](https://github.com/sahil-joshii/superset/issues/4) | Improve clarity of one user-facing error message or docstring | Very low | Ready for future session |
+| Step | Artifact | Link |
+|------|----------|------|
+| 1. Scanner finding | `pip-audit` reports 5 CVEs in PyJWT 2.12.0 | PYSEC-2026-175/176/177/178/179 |
+| 2. Issue created | sahil-joshii/superset #7 | [Issue #7](https://github.com/sahil-joshii/superset/issues/7) |
+| 3. Labels applied | `devin-ready`, `security`, `dependency` | visible on issue |
+| 4. Autopilot comment | "Devin picked up this issue" | [Comment](https://github.com/sahil-joshii/superset/issues/7#issuecomment-4651242013) |
+| 5. Devin session | API-created, playbook-attached, ACU-capped at 10 | [Session](https://app.devin.ai/sessions/ce28192fa3c7485da3613b3cf1f82cae) |
+| 6. Devin PR | `pyjwt==2.12.0` → `pyjwt==2.13.0` | [PR #8](https://github.com/sahil-joshii/superset/pull/8) |
+
+**Session 3 details:**
+- Finding: `pip-audit` detected 5 CVEs (HMAC key confusion, SSRF, DoS, algorithm bypass)
+- Fix: 1 file, 1 line — `requirements/base.txt` version pin bump
+- Verification: `pip-audit | grep pyjwt` → 0 findings (clean)
+- Production code changes: none
+- Constraint check: `pyproject.toml` says `PyJWT>=2.4.0,<3.0` — 2.13.0 is within range
+
+### All Superset issues
+
+| # | Title | Lane | Risk | Status |
+|---|-------|------|------|--------|
+| [#2](https://github.com/sahil-joshii/superset/issues/2) | Document pre-commit install step | Documentation | Very low | Completed → [PR #5](https://github.com/sahil-joshii/superset/pull/5) |
+| [#3](https://github.com/sahil-joshii/superset/issues/3) | Add unit tests for `datetime_to_epoch` | Testing | Low | Completed → [PR #6](https://github.com/sahil-joshii/superset/pull/6) |
+| [#7](https://github.com/sahil-joshii/superset/issues/7) | Upgrade PyJWT to 2.13.0 (5 CVEs) | Security scanner | Very low | Completed → [PR #8](https://github.com/sahil-joshii/superset/pull/8) |
+| [#4](https://github.com/sahil-joshii/superset/issues/4) | Improve error message/docstring | Ambiguous | Moderate | NEEDS_HUMAN — no session started |
 
 ### Devin playbook
 

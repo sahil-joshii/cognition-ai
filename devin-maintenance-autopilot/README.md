@@ -19,10 +19,13 @@ The dashboard and report give leadership confidence.
 | Automation repo PR | [cognition-ai PR #1](https://github.com/sahil-joshii/cognition-ai/pull/1) |
 | Superset fork issue (docs) | [sahil-joshii/superset #2](https://github.com/sahil-joshii/superset/issues/2) |
 | Superset fork issue (tests) | [sahil-joshii/superset #3](https://github.com/sahil-joshii/superset/issues/3) |
+| Superset fork issue (security) | [sahil-joshii/superset #7](https://github.com/sahil-joshii/superset/issues/7) |
 | Devin-created PR (docs) | [sahil-joshii/superset PR #5](https://github.com/sahil-joshii/superset/pull/5) |
 | Devin-created PR (tests) | [sahil-joshii/superset PR #6](https://github.com/sahil-joshii/superset/pull/6) |
+| Devin-created PR (security) | [sahil-joshii/superset PR #8](https://github.com/sahil-joshii/superset/pull/8) |
 | Devin session (docs) | [Session 7afab35c](https://app.devin.ai/sessions/7afab35ce90f440681eb7a304456ccfb) |
 | Devin session (tests) | [Session 767e3ba3](https://app.devin.ai/sessions/767e3ba32a4f4583a8b507f633d18bd6) |
+| Devin session (security) | [Session ce28192f](https://app.devin.ai/sessions/ce28192fa3c7485da3613b3cf1f82cae) |
 | Devin playbook | [Maintenance Issue Remediation](https://app.devin.ai/settings/playbooks/c102e1ae05b54e50af11b67fb4628c0e) |
 
 ---
