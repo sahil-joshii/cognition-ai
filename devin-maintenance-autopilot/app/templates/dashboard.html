@@ -6,84 +6,92 @@
 <title>Autonomous Maintenance Control Plane</title>
 <style>
   :root {
-    --bg: #0d1017; --surface: #151a23; --surface-hover: #1a2030;
-    --border: #21262d; --border-light: #30363d;
-    --text: #e6edf3; --text-secondary: #8b949e; --text-muted: #656d76;
-    --green: #3fb950; --green-bg: rgba(63,185,80,.12);
-    --yellow: #d29922; --yellow-bg: rgba(210,153,34,.12);
-    --red: #f85149; --red-bg: rgba(248,81,73,.12);
-    --blue: #58a6ff; --blue-bg: rgba(88,166,255,.12);
-    --purple: #bc8cff; --purple-bg: rgba(188,140,255,.12);
-    --gray: #484f58;
-    --radius: 6px; --radius-lg: 8px;
+    --bg: #f6f8fa; --surface: #ffffff; --surface-hover: #f9fafb;
+    --border: #d1d9e0; --border-light: #e1e8ed;
+    --text: #1f2328; --text-secondary: #59636e; --text-muted: #8b949e;
+    --green: #1a7f37; --green-bg: #dafbe1; --green-subtle: #f0fdf4;
+    --yellow: #9a6700; --yellow-bg: #fff8c5; --yellow-subtle: #fffbeb;
+    --red: #d1242f; --red-bg: #ffebe9; --red-subtle: #fef2f2;
+    --blue: #0969da; --blue-bg: #ddf4ff; --blue-subtle: #eff6ff;
+    --purple: #8250df; --purple-bg: #fbefff; --purple-subtle: #f5f0ff;
+    --gray: #6e7781;
+    --radius: 8px; --radius-lg: 12px;
+    --shadow-sm: 0 1px 2px rgba(31,35,40,.04);
+    --shadow: 0 1px 3px rgba(31,35,40,.06), 0 1px 2px rgba(31,35,40,.04);
   }
   * { margin: 0; padding: 0; box-sizing: border-box; }
   body { font-family: -apple-system, BlinkMacSystemFont, 'Segoe UI', system-ui, sans-serif;
          background: var(--bg); color: var(--text); line-height: 1.5; }
 
   /* --- Header --- */
-  .header { padding: 24px 32px 20px; border-bottom: 1px solid var(--border); }
+  .header { padding: 24px 32px 20px; background: var(--surface);
+            border-bottom: 1px solid var(--border); box-shadow: var(--shadow-sm); }
   .header-top { display: flex; align-items: center; justify-content: space-between; flex-wrap: wrap; gap: 12px; }
-  .header h1 { font-size: 18px; font-weight: 600; letter-spacing: -0.01em; }
+  .header h1 { font-size: 18px; font-weight: 600; letter-spacing: -0.02em; color: var(--text); }
   .header .subtitle { font-size: 13px; color: var(--text-secondary); margin-top: 2px; }
   .chips { display: flex; gap: 8px; flex-wrap: wrap; }
-  .chip { display: inline-flex; align-items: center; gap: 4px; padding: 2px 10px;
-          border-radius: 12px; font-size: 11px; font-weight: 500;
-          border: 1px solid var(--border); color: var(--text-secondary); background: var(--surface); }
+  .chip { display: inline-flex; align-items: center; gap: 5px; padding: 3px 10px;
+          border-radius: 20px; font-size: 11px; font-weight: 500;
+          border: 1px solid var(--border-light); color: var(--text-secondary); background: var(--bg); }
   .chip .dot { width: 6px; height: 6px; border-radius: 50%; }
   .chip .dot-green { background: var(--green); }
   .chip .dot-blue { background: var(--blue); }
   .chip .dot-purple { background: var(--purple); }
 
   /* --- Main container --- */
-  .main { max-width: 1200px; margin: 0 auto; padding: 24px 32px 48px; }
+  .main { max-width: 1200px; margin: 0 auto; padding: 28px 32px 48px; }
 
   /* --- Metric strip --- */
-  .metrics { display: grid; grid-template-columns: repeat(6, 1fr); gap: 12px; margin-bottom: 24px; }
-  .metric { background: var(--surface); border: 1px solid var(--border); border-radius: var(--radius-lg);
-            padding: 16px 20px; }
-  .metric .value { font-size: 28px; font-weight: 700; line-height: 1.1; }
-  .metric .label { font-size: 11px; color: var(--text-secondary); text-transform: uppercase;
-                   letter-spacing: 0.05em; margin-top: 4px; }
+  .metrics { display: grid; grid-template-columns: repeat(6, 1fr); gap: 14px; margin-bottom: 24px; }
+  .metric { background: var(--surface); border: 1px solid var(--border-light); border-radius: var(--radius-lg);
+            padding: 18px 20px; box-shadow: var(--shadow-sm); transition: box-shadow .15s; }
+  .metric:hover { box-shadow: var(--shadow); }
+  .metric .value { font-size: 30px; font-weight: 700; line-height: 1.1; }
+  .metric .label { font-size: 11px; color: var(--text-muted); text-transform: uppercase;
+                   letter-spacing: 0.05em; margin-top: 6px; font-weight: 500; }
   .metric.safe .value { color: var(--green); }
   .metric.warn .value { color: var(--yellow); }
   .metric.neutral .value { color: var(--text); }
 
   /* --- Pipeline bar --- */
   .pipeline { display: flex; align-items: stretch; margin-bottom: 24px;
-              background: var(--surface); border: 1px solid var(--border); border-radius: var(--radius-lg);
-              overflow: hidden; }
-  .pipeline-stage { flex: 1; padding: 14px 16px; text-align: center; position: relative; }
-  .pipeline-stage + .pipeline-stage { border-left: 1px solid var(--border); }
+              background: var(--surface); border: 1px solid var(--border-light); border-radius: var(--radius-lg);
+              overflow: hidden; box-shadow: var(--shadow-sm); }
+  .pipeline-stage { flex: 1; padding: 16px 16px; text-align: center; position: relative; }
+  .pipeline-stage + .pipeline-stage { border-left: 1px solid var(--border-light); }
   .pipeline-stage .stage-name { font-size: 10px; text-transform: uppercase; letter-spacing: 0.06em;
-                                 color: var(--text-muted); margin-bottom: 4px; }
-  .pipeline-stage .stage-value { font-size: 18px; font-weight: 700; }
+                                 color: var(--text-muted); margin-bottom: 4px; font-weight: 600; }
+  .pipeline-stage .stage-value { font-size: 20px; font-weight: 700; color: var(--text); }
   .pipeline-stage .stage-detail { font-size: 11px; color: var(--text-secondary); margin-top: 2px; }
-  .pipeline-stage .arrow { position: absolute; right: -8px; top: 50%; transform: translateY(-50%);
-                            font-size: 14px; color: var(--text-muted); z-index: 1; }
+  .pipeline-stage .arrow { position: absolute; right: -7px; top: 50%; transform: translateY(-50%);
+                            font-size: 14px; color: var(--text-muted); z-index: 1;
+                            background: var(--surface); padding: 2px; }
 
   /* --- Filter chips --- */
   .filters { display: flex; gap: 6px; margin-bottom: 16px; flex-wrap: wrap; }
-  .filter-chip { padding: 4px 12px; border-radius: 16px; font-size: 12px; font-weight: 500;
-                 border: 1px solid var(--border); background: transparent; color: var(--text-secondary);
+  .filter-chip { padding: 5px 14px; border-radius: 20px; font-size: 12px; font-weight: 500;
+                 border: 1px solid var(--border-light); background: var(--surface); color: var(--text-secondary);
                  cursor: pointer; transition: all .15s; }
-  .filter-chip:hover { border-color: var(--border-light); color: var(--text); }
-  .filter-chip.active { background: var(--blue-bg); border-color: var(--blue); color: var(--blue); }
+  .filter-chip:hover { border-color: var(--border); color: var(--text); background: var(--surface-hover); }
+  .filter-chip.active { background: var(--blue-bg); border-color: var(--blue); color: var(--blue); font-weight: 600; }
 
   /* --- Table --- */
-  .table-wrap { overflow-x: auto; border: 1px solid var(--border); border-radius: var(--radius-lg); }
+  .table-wrap { overflow-x: auto; border: 1px solid var(--border-light); border-radius: var(--radius-lg);
+                box-shadow: var(--shadow-sm); }
   table { width: 100%; border-collapse: collapse; background: var(--surface); }
-  th { background: rgba(0,0,0,.25); font-size: 11px; text-transform: uppercase; letter-spacing: 0.05em;
-       color: var(--text-muted); padding: 10px 16px; text-align: left; font-weight: 600; white-space: nowrap; }
-  td { padding: 12px 16px; font-size: 13px; border-top: 1px solid var(--border); vertical-align: top; }
+  th { background: var(--bg); font-size: 11px; text-transform: uppercase; letter-spacing: 0.05em;
+       color: var(--text-muted); padding: 10px 16px; text-align: left; font-weight: 600; white-space: nowrap;
+       border-bottom: 1px solid var(--border-light); }
+  td { padding: 14px 16px; font-size: 13px; border-top: 1px solid var(--border-light); vertical-align: top; }
   tr:hover td { background: var(--surface-hover); }
   a { color: var(--blue); text-decoration: none; }
   a:hover { text-decoration: underline; }
 
   /* --- Issue cell --- */
-  .issue-cell { display: flex; flex-direction: column; gap: 4px; }
-  .issue-title { font-weight: 500; font-size: 13px; }
-  .type-chip { display: inline-block; padding: 1px 8px; border-radius: 10px; font-size: 10px;
+  .issue-cell { display: flex; flex-direction: column; gap: 5px; }
+  .issue-title { font-weight: 500; font-size: 13px; color: var(--text); }
+  .issue-title:hover { color: var(--blue); }
+  .type-chip { display: inline-block; padding: 2px 8px; border-radius: 10px; font-size: 10px;
                font-weight: 600; text-transform: uppercase; letter-spacing: 0.03em; width: fit-content; }
   .type-docs { background: var(--blue-bg); color: var(--blue); }
   .type-testing { background: var(--purple-bg); color: var(--purple); }
@@ -91,7 +99,7 @@
   .type-ambiguous { background: var(--yellow-bg); color: var(--yellow); }
 
   /* --- Badges --- */
-  .badge { display: inline-block; padding: 2px 8px; border-radius: 4px;
+  .badge { display: inline-block; padding: 3px 10px; border-radius: 6px;
            font-size: 11px; font-weight: 600; text-transform: uppercase; }
   .badge-auto { background: var(--green-bg); color: var(--green); }
   .badge-preflight { background: var(--purple-bg); color: var(--purple); }
@@ -100,7 +108,7 @@
 
   /* --- Risk bar --- */
   .risk-cell { display: flex; align-items: center; gap: 8px; }
-  .risk-bar-track { width: 40px; height: 4px; background: var(--border); border-radius: 2px; overflow: hidden; }
+  .risk-bar-track { width: 40px; height: 4px; background: var(--border-light); border-radius: 2px; overflow: hidden; }
   .risk-bar-fill { height: 100%; border-radius: 2px; }
   .risk-label { font-size: 11px; font-weight: 600; text-transform: uppercase; white-space: nowrap; }
   .risk-vlow { color: var(--green); }
@@ -123,23 +131,24 @@
   details summary::-webkit-details-marker { display: none; }
   details summary::before { content: "▸"; font-size: 10px; transition: transform .15s; }
   details[open] summary::before { transform: rotate(90deg); }
-  details .evidence-body { margin-top: 8px; padding: 10px 12px; background: rgba(0,0,0,.2);
-                           border-radius: var(--radius); border: 1px solid var(--border); }
+  details .evidence-body { margin-top: 8px; padding: 12px 14px; background: var(--bg);
+                           border-radius: var(--radius); border: 1px solid var(--border-light); }
   .ev-row { display: flex; gap: 8px; padding: 3px 0; font-size: 12px; }
-  .ev-key { color: var(--text-muted); min-width: 100px; flex-shrink: 0; }
+  .ev-key { color: var(--text-muted); min-width: 100px; flex-shrink: 0; font-weight: 500; }
   .ev-val { color: var(--text-secondary); word-break: break-word; }
   .ev-val a { font-size: 12px; }
 
   /* --- Footer --- */
-  .footer { border-top: 1px solid var(--border); padding: 16px 32px;
-            display: flex; justify-content: center; gap: 24px; flex-wrap: wrap; }
-  .footer-item { font-size: 12px; color: var(--text-secondary); display: flex; align-items: center; gap: 6px; }
+  .footer { border-top: 1px solid var(--border-light); padding: 18px 32px; background: var(--surface);
+            display: flex; justify-content: center; gap: 32px; flex-wrap: wrap; }
+  .footer-item { font-size: 12px; color: var(--text-secondary); display: flex; align-items: center; gap: 6px;
+                 font-weight: 500; }
   .footer-item .fi-dot { width: 8px; height: 8px; border-radius: 50%; }
 
   @media (max-width: 900px) {
     .metrics { grid-template-columns: repeat(3, 1fr); }
     .pipeline { flex-direction: column; }
-    .pipeline-stage + .pipeline-stage { border-left: none; border-top: 1px solid var(--border); }
+    .pipeline-stage + .pipeline-stage { border-left: none; border-top: 1px solid var(--border-light); }
     .pipeline-stage .arrow { display: none; }
     .header, .main, .footer { padding-left: 16px; padding-right: 16px; }
   }
@@ -168,12 +177,12 @@
 {% if report.issues_triaged == 0 %}
 <!-- Empty state -->
 <div style="text-align:center;padding:80px 20px;color:var(--text-secondary)">
-  <div style="font-size:48px;margin-bottom:16px;opacity:.5">⚙</div>
-  <h2 style="color:var(--text-primary);margin-bottom:8px">No tasks synced yet</h2>
+  <div style="font-size:48px;margin-bottom:16px;opacity:.4">⚙</div>
+  <h2 style="color:var(--text);margin-bottom:8px;font-weight:600">No tasks synced yet</h2>
   <p style="max-width:500px;margin:0 auto 24px;line-height:1.6">
     Sync issues and PRs from GitHub to populate the dashboard.
   </p>
-  <div style="background:var(--surface);border:1px solid var(--border);border-radius:var(--radius-lg);padding:20px;max-width:500px;margin:0 auto;text-align:left;font-family:monospace;font-size:13px;line-height:1.8">
+  <div style="background:var(--surface);border:1px solid var(--border-light);border-radius:var(--radius-lg);padding:20px;max-width:500px;margin:0 auto;text-align:left;font-family:'SF Mono',SFMono-Regular,Consolas,'Liberation Mono',Menlo,monospace;font-size:13px;line-height:1.8;box-shadow:var(--shadow-sm)">
     <div style="color:var(--text-muted)"># Set environment variables</div>
     <div>export GITHUB_TOKEN=&lt;your-token&gt;</div>
     <div>export TARGET_REPO_FULL_NAME=owner/repo</div>
@@ -193,7 +202,7 @@
     <div class="value">{{ report.auto_approved }}</div>
     <div class="label">Auto-Approved</div>
   </div>
-  <div class="metric" style="border-left: 2px solid var(--purple)">
+  <div class="metric" style="border-left: 3px solid var(--purple)">
     <div class="value" style="color:var(--purple)">{{ report.human_approved_after_preflight }}</div>
     <div class="label">Human-Approved Preflight</div>
   </div>
@@ -328,7 +337,7 @@
           {% endfor %}
         {% endif %}
         {% if t.verification_plan %}
-        <div class="ev-row" style="margin-top:6px;border-top:1px solid var(--border);padding-top:6px">
+        <div class="ev-row" style="margin-top:6px;border-top:1px solid var(--border-light);padding-top:6px">
           <span class="ev-key">Verification</span>
           <span class="ev-val">
             {% for step in t.verification_plan %}<div style="padding:1px 0">{{ step }}</div>{% endfor %}
