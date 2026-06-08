@@ -1,0 +1,235 @@
+"""Orchestration: turn eligible issues into tracked Devin sessions.
+
+This module is the heart of the autopilot. It contains lifecycle/orchestration
+logic only — never any knowledge of how to *fix* the target repository. Devin is
+the remediation engine.
+"""
+
+from __future__ import annotations
+
+import logging
+
+from sqlmodel import Session, select
+
+from .config import Settings
+from .devin_client import DevinClient, DevinError, map_status
+from .eligibility import check_issue_event
+from .github_client import GitHubClient
+from .models import ACTIVE_STATUSES, Task, TaskStatus, utcnow
+from .prompt import build_prompt
+from .schemas import EventResult, GitHubIssueEvent
+
+logger = logging.getLogger(__name__)
+
+
+# --- comment templates (observability) ---
+def _started_comment(task: Task, settings: Settings) -> str:
+    sim = " _(simulation mode — no real Devin session was created)_" if task.simulated else ""
+    return (
+        f"🤖 **Devin Maintenance Autopilot** picked up this issue.{sim}\n\n"
+        f"- Task ID: `{task.id}`\n"
+        f"- Status: `{task.status.value}`\n"
+        f"- Devin session: {task.devin_session_url}\n\n"
+        f"Devin will investigate, make the smallest safe change, run relevant "
+        f"checks, and open a PR referencing #{task.issue_number}."
+    )
+
+
+def _status_comment(task: Task) -> str:
+    return (
+        f"🔄 **Autopilot update** — task `{task.id}` is now `{task.status.value}`.\n\n"
+        f"Devin session: {task.devin_session_url}"
+    )
+
+
+def _pr_comment(task: Task) -> str:
+    return (
+        f"✅ **Devin opened a pull request** for this issue:\n\n{task.pr_url}\n\n"
+        f"Task `{task.id}` status: `{task.status.value}`."
+    )
+
+
+def _find_active_task(
+    db: Session, repo_full_name: str, issue_number: int
+) -> Task | None:
+    rows = db.exec(
+        select(Task)
+        .where(Task.repo_full_name == repo_full_name)
+        .where(Task.issue_number == issue_number)
+    ).all()
+    for task in rows:
+        if task.status in ACTIVE_STATUSES or task.status == TaskStatus.completed:
+            return task
+    return None
+
+
+def handle_issue_event(
+    db: Session,
+    event: GitHubIssueEvent,
+    settings: Settings,
+    devin: DevinClient,
+    github: GitHubClient,
+) -> EventResult:
+    """Evaluate an issue event and, if eligible, start a Devin session."""
+    repo_full_name = (
+        event.repository.full_name
+        if event.repository
+        else settings.target_repo_full_name
+    )
+    if not repo_full_name:
+        return EventResult(accepted=False, reason="no repository in payload or config")
+
+    eligibility = check_issue_event(event, settings.required_label)
+    if not eligibility.eligible:
+        return EventResult(accepted=False, reason=eligibility.reason)
+
+    # Dedupe: never start two Devin sessions for the same issue.
+    existing = _find_active_task(db, repo_full_name, event.issue.number)
+    if existing is not None:
+        return EventResult(
+            accepted=False,
+            reason=f"duplicate: task {existing.id} already exists for this issue",
+            task_id=existing.id,
+            status=existing.status,
+            devin_session_url=existing.devin_session_url,
+        )
+
+    task = Task(
+        repo_full_name=repo_full_name,
+        issue_number=event.issue.number,
+        issue_title=event.issue.title,
+        issue_body=event.issue.body or "",
+        issue_url=event.issue.html_url,
+        status=TaskStatus.queued,
+        simulated=devin.simulate,
+    )
+    db.add(task)
+    db.commit()
+    db.refresh(task)
+
+    return _start_session(db, task, settings, devin, github)
+
+
+def _start_session(
+    db: Session,
+    task: Task,
+    settings: Settings,
+    devin: DevinClient,
+    github: GitHubClient,
+) -> EventResult:
+    prompt = build_prompt(
+        repo_full_name=task.repo_full_name,
+        issue_number=task.issue_number,
+        issue_title=task.issue_title,
+        issue_body=task.issue_body,
+    )
+    try:
+        result = devin.create_session(
+            prompt,
+            tags=["maintenance-autopilot", f"issue-{task.issue_number}"],
+        )
+    except DevinError as exc:
+        task.status = TaskStatus.failed
+        task.error = str(exc)
+        task.updated_at = utcnow()
+        db.add(task)
+        db.commit()
+        db.refresh(task)
+        logger.error("Failed to create Devin session for task %s: %s", task.id, exc)
+        return EventResult(
+            accepted=True,
+            reason=f"task created but Devin session failed: {exc}",
+            task_id=task.id,
+            status=task.status,
+        )
+
+    task.devin_session_id = result.session_id
+    task.devin_session_url = result.url
+    task.status = TaskStatus.started
+    task.started_at = utcnow()
+    task.updated_at = utcnow()
+    db.add(task)
+    db.commit()
+    db.refresh(task)
+
+    # Best-effort: announce on the issue thread.
+    if github.post_issue_comment(
+        task.repo_full_name, task.issue_number, _started_comment(task, settings)
+    ):
+        task.started_comment_posted = True
+        task.last_commented_status = task.status.value
+        db.add(task)
+        db.commit()
+        db.refresh(task)
+
+    return EventResult(
+        accepted=True,
+        reason="devin session started",
+        task_id=task.id,
+        status=task.status,
+        devin_session_url=task.devin_session_url,
+    )
+
+
+def refresh_task(
+    db: Session,
+    task: Task,
+    settings: Settings,
+    devin: DevinClient,
+    github: GitHubClient,
+) -> Task:
+    """Poll the Devin session for a task and reconcile its status + comments."""
+    if not task.devin_session_id:
+        return task
+
+    try:
+        detail = devin.get_session(task.devin_session_id)
+    except DevinError as exc:
+        logger.warning("refresh_task: get_session failed for %s: %s", task.id, exc)
+        task.error = str(exc)
+        task.updated_at = utcnow()
+        db.add(task)
+        db.commit()
+        db.refresh(task)
+        return task
+
+    has_pr = bool(detail.pr_url)
+    new_status = map_status(detail.status, detail.status_enum, has_pr)
+
+    status_changed = new_status != task.status
+    task.status = new_status
+    if detail.pr_url and not task.pr_url:
+        task.pr_url = detail.pr_url
+    if new_status in {TaskStatus.completed, TaskStatus.failed} and not task.completed_at:
+        task.completed_at = utcnow()
+    task.updated_at = utcnow()
+    db.add(task)
+    db.commit()
+    db.refresh(task)
+
+    # Observability comments (deduped).
+    if (
+        task.pr_url
+        and not task.pr_comment_posted
+        and github.post_issue_comment(
+            task.repo_full_name, task.issue_number, _pr_comment(task)
+        )
+    ):
+        task.pr_comment_posted = True
+        db.add(task)
+        db.commit()
+        db.refresh(task)
+
+    if (
+        status_changed
+        and task.last_commented_status != task.status.value
+        and github.post_issue_comment(
+            task.repo_full_name, task.issue_number, _status_comment(task)
+        )
+    ):
+        task.last_commented_status = task.status.value
+        db.add(task)
+        db.commit()
+        db.refresh(task)
+
+    return task
