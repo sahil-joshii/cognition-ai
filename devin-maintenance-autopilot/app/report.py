@@ -52,6 +52,12 @@ def build_report(db: Session) -> ReportOut:
     auto_approved = sum(
         1 for t in tasks if t.triage_decision == TriageDecision.AUTO_FIX.value
     )
+    human_approved_preflight = sum(
+        1
+        for t in tasks
+        if t.triage_decision
+        == TriageDecision.HUMAN_APPROVED_AFTER_PREFLIGHT.value
+    )
     needs_human = sum(
         1
         for t in tasks
@@ -98,6 +104,7 @@ def build_report(db: Session) -> ReportOut:
     return ReportOut(
         issues_triaged=issues_triaged,
         auto_approved=auto_approved,
+        human_approved_after_preflight=human_approved_preflight,
         needs_human=needs_human,
         rejected=rejected,
         sessions_started=sessions_started,

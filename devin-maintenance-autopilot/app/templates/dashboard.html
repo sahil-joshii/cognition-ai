@@ -39,7 +39,7 @@
   .main { max-width: 1200px; margin: 0 auto; padding: 24px 32px 48px; }
 
   /* --- Metric strip --- */
-  .metrics { display: grid; grid-template-columns: repeat(5, 1fr); gap: 12px; margin-bottom: 24px; }
+  .metrics { display: grid; grid-template-columns: repeat(6, 1fr); gap: 12px; margin-bottom: 24px; }
   .metric { background: var(--surface); border: 1px solid var(--border); border-radius: var(--radius-lg);
             padding: 16px 20px; }
   .metric .value { font-size: 28px; font-weight: 700; line-height: 1.1; }
@@ -94,6 +94,7 @@
   .badge { display: inline-block; padding: 2px 8px; border-radius: 4px;
            font-size: 11px; font-weight: 600; text-transform: uppercase; }
   .badge-auto { background: var(--green-bg); color: var(--green); }
+  .badge-preflight { background: var(--purple-bg); color: var(--purple); }
   .badge-human { background: var(--yellow-bg); color: var(--yellow); }
   .badge-reject { background: var(--red-bg); color: var(--red); }
 
@@ -136,7 +137,7 @@
   .footer-item .fi-dot { width: 8px; height: 8px; border-radius: 50%; }
 
   @media (max-width: 900px) {
-    .metrics { grid-template-columns: repeat(2, 1fr); }
+    .metrics { grid-template-columns: repeat(3, 1fr); }
     .pipeline { flex-direction: column; }
     .pipeline-stage + .pipeline-stage { border-left: none; border-top: 1px solid var(--border); }
     .pipeline-stage .arrow { display: none; }
@@ -174,6 +175,10 @@
     <div class="value">{{ report.auto_approved }}</div>
     <div class="label">Auto-Approved</div>
   </div>
+  <div class="metric" style="border-left: 2px solid var(--purple)">
+    <div class="value" style="color:var(--purple)">{{ report.human_approved_after_preflight }}</div>
+    <div class="label">Human-Approved Preflight</div>
+  </div>
   <div class="metric safe">
     <div class="value">{{ report.prs_opened }}</div>
     <div class="label">PRs Opened</div>
@@ -198,8 +203,8 @@
   </div>
   <div class="pipeline-stage">
     <div class="stage-name">Policy Triage</div>
-    <div class="stage-value">{{ report.auto_approved }}</div>
-    <div class="stage-detail">auto-approved{% if report.needs_human %}, {{ report.needs_human }} held{% endif %}</div>
+    <div class="stage-value">{{ report.auto_approved + report.human_approved_after_preflight }}</div>
+    <div class="stage-detail">{{ report.auto_approved }} auto, {{ report.human_approved_after_preflight }} preflight{% if report.needs_human %}, {{ report.needs_human }} held{% endif %}</div>
     <span class="arrow">›</span>
   </div>
   <div class="pipeline-stage">
@@ -254,6 +259,7 @@
 {% set lane_type = 'security' if is_security else ('testing' if is_testing else ('docs' if is_docs else 'ambiguous')) %}
 {% set filter_classes = [] %}
 {% if t.triage_decision == 'AUTO_FIX' %}{% set _ = filter_classes.append('auto_fix') %}{% endif %}
+{% if t.triage_decision == 'HUMAN_APPROVED_AFTER_PREFLIGHT' %}{% set _ = filter_classes.append('auto_fix') %}{% endif %}
 {% if t.triage_decision == 'NEEDS_HUMAN_APPROVAL' %}{% set _ = filter_classes.append('needs_human') %}{% endif %}
 {% if t.status == 'completed' %}{% set _ = filter_classes.append('completed') %}{% endif %}
 {% set _ = filter_classes.append(lane_type) %}
@@ -266,6 +272,7 @@
   </td>
   <td>
     {% if t.triage_decision == 'AUTO_FIX' %}<span class="badge badge-auto">Auto Fix</span>
+    {% elif t.triage_decision == 'HUMAN_APPROVED_AFTER_PREFLIGHT' %}<span class="badge badge-preflight">Preflight Approved</span>
     {% elif t.triage_decision == 'NEEDS_HUMAN_APPROVAL' %}<span class="badge badge-human">Needs Human</span>
     {% elif t.triage_decision == 'REJECT_TOO_RISKY' %}<span class="badge badge-reject">Rejected</span>
     {% else %}<span class="badge">{{ t.triage_decision or 'n/a' }}</span>{% endif %}

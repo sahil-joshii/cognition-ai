@@ -24,6 +24,7 @@ def test_report_shape_and_fields(client):
     assert r["sessions_started"] >= 1
     assert "estimated_engineer_minutes_saved" in r
     assert "high_risk_autonomous_changes" in r
+    assert "human_approved_after_preflight" in r
     assert isinstance(r["tasks"], list)
     assert len(r["tasks"]) == 2
 
@@ -40,47 +41,64 @@ def test_report_empty(client):
     r = client.get("/report").json()
     assert r["issues_triaged"] == 0
     assert r["success_rate"] == 0.0
+    assert r["human_approved_after_preflight"] == 0
     assert r["tasks"] == []
 
 
-def test_report_includes_security_lane(client):
-    """Report should include a security/dependency finding with triage data."""
-    _simulate(client, 7,
-              title="Security: Upgrade PyJWT to 2.13.0 to fix 5 known vulnerabilities",
-              body="## Definition of done\npip-audit clean.\n## Risk level\nVery low.",
-              labels=["devin-ready", "security", "dependency"])
-
+def test_report_from_seeded_live_evidence(client):
+    """Report from seeded data should show 3 PRs, 3 sessions, correct counts."""
+    client.post("/seed/live-evidence")
     r = client.get("/report").json()
-    assert r["issues_triaged"] == 1
-    # security + dependency labels correctly raise risk score; policy holds for human
-    assert r["needs_human"] >= 1 or r["auto_approved"] >= 0
 
-    t = r["tasks"][0]
-    assert t["triage_decision"] in ("AUTO_FIX", "NEEDS_HUMAN_APPROVAL", "REJECT_TOO_RISKY")
-    assert t["risk_score"] is not None
-    assert t["verification_plan"] is not None
-    assert len(t["verification_plan"]) > 0
-
-
-def test_report_four_lanes(client):
-    """Report correctly reflects all 4 lane types with different risk profiles."""
-    _simulate(client, 2, title="Document pre-commit install step",
-              body="## Definition of done\nDone.", labels=["devin-ready", "documentation"])
-    _simulate(client, 3, title="Add unit tests for datetime_to_epoch",
-              body="## Definition of done\nNew test file at tests/unit_tests/utils/dates_tests.py covers naive and tz-aware datetime inputs.\n## Risk level\nVery low.\n## Expected outcome\nAll tests pass. No production code changes.\n## Suggested files\ntests/unit_tests/utils/dates_tests.py",
-              labels=["devin-ready", "testing"])
-    _simulate(client, 7, title="Upgrade PyJWT to 2.13.0",
-              body="## Definition of done\npip-audit shows 0 PyJWT findings after bumping pyjwt==2.12.0 to pyjwt==2.13.0 in requirements/base.txt.\n## Risk level\nVery low — minor version bump within existing constraint.\n## Expected outcome\nAll 5 CVEs resolved.\n## Suggested files\nrequirements/base.txt",
-              labels=["devin-ready", "dependency"])
-    _simulate(client, 4, title="Improve clarity of one user-facing error message",
-              body="Make it better.", labels=["devin-ready"])
-
-    r = client.get("/report").json()
     assert r["issues_triaged"] == 4
-    assert r["auto_approved"] >= 2
-    assert r["needs_human"] >= 1
+    assert r["auto_approved"] == 2
+    assert r["human_approved_after_preflight"] == 1
+    assert r["needs_human"] == 1
+    assert r["rejected"] == 0
+    assert r["sessions_started"] == 3
+    assert r["prs_opened"] == 3
     assert r["high_risk_autonomous_changes"] == 0
+    assert r["success_rate"] == 1.0
+    assert r["estimated_engineer_minutes_saved"] == 90.0
 
-    decisions = [t["triage_decision"] for t in r["tasks"]]
-    assert "AUTO_FIX" in decisions
-    assert "NEEDS_HUMAN_APPROVAL" in decisions
+
+def test_report_security_lane_evidence(client):
+    """Report should include PR #8 evidence for the security lane."""
+    client.post("/seed/live-evidence")
+    r = client.get("/report").json()
+
+    # Find the security task (issue #7)
+    security_tasks = [
+        t for t in r["tasks"]
+        if "Security" in (t["issue_title"] or "") or "PyJWT" in (t["issue_title"] or "")
+    ]
+    assert len(security_tasks) == 1
+    sec = security_tasks[0]
+
+    assert sec["triage_decision"] == "HUMAN_APPROVED_AFTER_PREFLIGHT"
+    assert sec["status"] == "completed"
+    assert sec["pr_url"] is not None
+    assert "superset/pull/8" in sec["pr_url"]
+    assert sec["devin_session_url"] is not None
+    assert sec["evidence"] is not None
+    assert "pyjwt" in sec["evidence"].get("change_summary", "").lower()
+    assert sec["risk_score"] == 67
+    assert sec["outcome"] == "review-ready PR"
+
+
+def test_report_ambiguous_lane_held(client):
+    """Ambiguous issue #4 should remain NEEDS_HUMAN and not started."""
+    client.post("/seed/live-evidence")
+    r = client.get("/report").json()
+
+    ambiguous_tasks = [
+        t for t in r["tasks"]
+        if "Improve clarity" in (t["issue_title"] or "")
+    ]
+    assert len(ambiguous_tasks) == 1
+    amb = ambiguous_tasks[0]
+
+    assert amb["triage_decision"] == "NEEDS_HUMAN_APPROVAL"
+    assert amb["status"] == "needs_human"
+    assert amb["devin_session_url"] is None
+    assert amb["pr_url"] is None

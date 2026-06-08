@@ -4,6 +4,7 @@ Endpoints:
     GET  /health
     POST /events/github          (real GitHub webhook, HMAC-verified)
     POST /simulate/issue         (local simulation for demos/tests)
+    POST /seed/live-evidence     (load live take-home artifacts into DB)
     GET  /tasks
     GET  /tasks/{task_id}
     POST /tasks/{task_id}/refresh
@@ -199,6 +200,30 @@ def simulate_issue(
         repository={"full_name": repo} if repo else None,
     )
     return handle_issue_event(db, event, settings, devin, github)
+
+
+@app.post("/seed/live-evidence")
+def seed_live_evidence(db: Session = Depends(get_session)):
+    """Load the live artifacts produced during the take-home into the DB.
+
+    Idempotent: skips tasks that already exist for the same (repo, issue_number).
+    This is the demo path — the production path uses webhooks and /simulate.
+    """
+    from .demo_seed import seed
+
+    created = seed(db)
+    return {
+        "seeded": len(created),
+        "tasks": [
+            {
+                "issue_number": t.issue_number,
+                "title": t.issue_title,
+                "decision": t.triage_decision,
+                "status": t.status.value,
+            }
+            for t in created
+        ],
+    }
 
 
 @app.get("/tasks", response_model=list[TaskOut])

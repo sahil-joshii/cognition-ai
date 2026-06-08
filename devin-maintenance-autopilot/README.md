@@ -227,6 +227,24 @@ pytest
 All tests run against an isolated in-memory database in simulation mode. No
 network calls, no credentials, no credits.
 
+## Demo seed
+
+Demo seed data loads the live artifacts produced during the take-home so the
+dashboard can be viewed reproducibly without re-running paid Devin sessions.
+
+```bash
+# Option 1: API endpoint (while the server is running)
+curl -X POST http://localhost:8000/seed/live-evidence
+
+# Option 2: CLI (standalone, no running server needed)
+PYTHONPATH=. python -m app.demo_seed
+```
+
+The seed is idempotent — it skips tasks that already exist.
+
+- **Production path:** webhook / simulation / API creates and updates tasks.
+- **Demo path:** seed data loads previously produced live evidence.
+
 ## Documentation
 
 See [`docs/FINAL_REPORT.md`](docs/FINAL_REPORT.md) for the complete project

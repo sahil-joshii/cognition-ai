@@ -117,6 +117,7 @@ class TaskEvidence(BaseModel):
     risk_score: int | None
     risk_level: str | None
     triage_decision: str | None
+    initial_decision: str | None = None
     triage_reason: list[str] | None
     verification_plan: list[str] | None
     devin_session_url: str | None
@@ -132,6 +133,7 @@ class ReportOut(BaseModel):
 
     issues_triaged: int
     auto_approved: int
+    human_approved_after_preflight: int
     needs_human: int
     rejected: int
     sessions_started: int
