@@ -29,10 +29,16 @@ def test_webhook_issues_event_accepted(client):
         "action": "labeled",
         "issue": {
             "number": 201,
-            "title": "Improve error message",
-            "body": "msg unclear",
+            "title": "Clarify CONTRIBUTING setup steps",
+            "body": (
+                "## Problem\nMissing pre-commit install step.\n"
+                "## Expected outcome\nAdd the step.\n"
+                "## Suggested files to inspect\nCONTRIBUTING.md\n"
+                "## Definition of done\nDocs include step.\n"
+                "## Risk level\nVery low."
+            ),
             "html_url": "https://github.com/o/r/issues/201",
-            "labels": [{"name": "devin-ready"}],
+            "labels": [{"name": "devin-ready"}, {"name": "documentation"}],
         },
         "repository": {"full_name": "sahil-joshii/superset"},
     }
@@ -46,6 +52,7 @@ def test_webhook_issues_event_accepted(client):
     data = resp.json()
     assert data["accepted"] is True
     assert data["status"] == "started"
+    assert data["triage_decision"] == "AUTO_FIX"
 
 
 def test_webhook_ping_pongs(client):

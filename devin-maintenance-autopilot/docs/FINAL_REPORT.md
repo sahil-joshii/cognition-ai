@@ -1,4 +1,4 @@
-# Final Report — Devin Maintenance Autopilot
+# Final Report — Autonomous Maintenance Control Plane
 
 ## Problem
 
@@ -12,18 +12,21 @@ lifecycle, and report outcomes to engineering leadership.
 
 ## Solution
 
-**Devin Maintenance Autopilot** is an event-driven FastAPI service that:
+**Devin Maintenance Autopilot** is an **Autonomous Maintenance Control Plane** —
+a policy-driven FastAPI service that:
 
 1. Receives GitHub issue events (webhook or simulation endpoint).
 2. Filters for issues labeled `devin-ready` (the only human gate).
-3. Packages the issue into a standard prompt with safe, minimal instructions.
-4. Creates a Devin session via the **v3 REST API** (`POST /v3/organizations/{org}/sessions`).
-5. Tracks the full task lifecycle in SQLite.
-6. Posts observability comments on the GitHub issue (start, status, PR link).
-7. Exposes `/tasks` and `/metrics` endpoints for dashboards and leadership.
+3. **Triages risk** with a deterministic policy layer: `AUTO_FIX`,
+   `NEEDS_HUMAN_APPROVAL`, or `REJECT_TOO_RISKY` — no LLM, fully auditable.
+4. Generates a **verification plan** per task (what should be true after Devin finishes).
+5. For `AUTO_FIX` issues, creates a Devin session via the **v3 REST API**.
+6. Tracks the full task lifecycle in SQLite with triage data and post-run **evidence**.
+7. Posts observability comments (with risk score and decision) on the GitHub issue.
+8. Exposes `/tasks`, `/metrics`, `/report` (leadership JSON), and `/dashboard` (HTML).
 
 **The app contains zero remediation logic.** It does not know how to fix
-Superset (or any repository). Devin is the remediation engine. Changing
+Superset (or any repository). Devin is the execution engine. Changing
 `TARGET_REPO_FULL_NAME` targets any repo with no code changes.
 
 ## Architecture
@@ -52,7 +55,8 @@ Superset (or any repository). Devin is the remediation engine. Changing
     └───────────────────────────────────────────┘
 ```
 
-**12 modules** | **30 tests** | **7 endpoints** | Dockerfile + docker-compose |
+**16 modules** | **41 tests** | **9 endpoints** | Dockerfile + docker-compose |
+Policy triage | Verification plans | Post-run evidence | Leadership dashboard |
 Simulation mode (zero credits) | Full architecture docs at `docs/ARCHITECTURE.md`
 
 ## Live Demo Evidence
@@ -104,20 +108,25 @@ test → PR → report → escalate if unsafe.
 GET  /health
 → {"status":"ok", "dry_run":true, "required_label":"devin-ready"}
 
-POST /simulate/issue  (with issue #2 payload)
+POST /simulate/issue  (docs issue #2)
 → {"accepted":true, "status":"started", "task_id":1,
-   "devin_session_url":"https://app.devin.ai/sessions/sim-..."}
+   "triage_decision":"AUTO_FIX", "risk_score":0, "risk_level":"very_low"}
 
-GET  /tasks
-→ [{"id":1, "status":"started", "repo":"sahil-joshii/superset",
-    "issue_number":2, "simulated":true}]
+POST /simulate/issue  (ambiguous issue #4)
+→ {"accepted":true, "status":"needs_human",
+   "triage_decision":"NEEDS_HUMAN_APPROVAL", "risk_score":55}
 
 POST /tasks/1/refresh
-→ {"status":"completed", "pr_url":"...simulated", "completed_at":"..."}
+→ {"status":"completed", "evidence":{"files_changed":"documentation files",
+   "code_files_changed":"none", "outcome":"review-ready PR"}}
 
-GET  /metrics
-→ {"total_tasks":1, "completed":1, "success_rate":1.0,
-   "open_prs":1, "average_duration_minutes":0.0}
+GET  /report
+→ {"issues_triaged":3, "auto_approved":2, "needs_human":1,
+   "sessions_started":2, "prs_opened":1, "success_rate":1.0,
+   "estimated_engineer_minutes_saved":30.0,
+   "high_risk_autonomous_changes":0, "tasks":[...]}
+
+GET  /dashboard  → (server-rendered HTML with cards + task table)
 ```
 
 ### What the `/metrics` endpoint answers for leadership
@@ -135,6 +144,9 @@ GET  /metrics
 
 | Control | How it works |
 |---------|--------------|
+| **Deterministic policy triage** | Each issue scored 0-100; REJECT blocked, NEEDS_HUMAN paused |
+| **Verification plans** | Generated checklist of expected outcomes per task |
+| **Post-run evidence** | Files changed, code changed, tests, outcome, risk captured |
 | **Label gate** | Only issues with `devin-ready` label are eligible |
 | **Webhook verification** | HMAC-SHA256 on `X-Hub-Signature-256` header |
 | **Deduplication** | At most one active task per `(repo, issue_number)` |
@@ -155,10 +167,11 @@ GET  /metrics
   a new repository. No codebase-specific logic to maintain.
 
 ### For engineering leaders
-- **Quantified autonomous throughput.** `/metrics` provides success rate,
-  completion times, and PR counts — evidence that the system is working.
-- **Risk visibility.** `needs_human` count and `failed` count surface when
-  autonomous work isn't appropriate, enabling informed decisions about scope.
+- **Quantified autonomous throughput.** `/report` provides success rate,
+  estimated engineer minutes saved, and per-task evidence.
+- **Dashboard.** `/dashboard` renders summary cards and a task evidence table.
+- **Risk visibility.** Triage decisions, risk scores, and high-risk autonomous
+  change counts surface when autonomous work isn't appropriate.
 - **Cost control.** Optional ACU caps and the `devin-ready` label ensure
   spend is intentional and bounded.
 
@@ -185,8 +198,12 @@ GET  /metrics
 ## Submission Checklist
 
 - [x] **Automation repo** — [PR #1](https://github.com/sahil-joshii/cognition-ai/pull/1)
-  - [x] Working Dockerized FastAPI project (12 modules, 7 endpoints)
-  - [x] 30 passing tests (isolated, simulation mode, zero credentials)
+  - [x] Working Dockerized FastAPI project (16 modules, 9 endpoints)
+  - [x] 41 passing tests (isolated, simulation mode, zero credentials)
+  - [x] Deterministic policy triage (AUTO_FIX / NEEDS_HUMAN / REJECT)
+  - [x] Verification plan generator per task type
+  - [x] Post-run evidence capture (files, tests, outcome, risk)
+  - [x] Leadership report (`GET /report`) + dashboard (`GET /dashboard`)
   - [x] `.env.example` with all variables documented
   - [x] `Dockerfile` + `docker-compose.yml`
   - [x] `README.md` with all required sections

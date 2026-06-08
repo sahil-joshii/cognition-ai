@@ -1,4 +1,4 @@
-"""FastAPI application: the orchestration & observability layer.
+"""FastAPI application: the Autonomous Maintenance Control Plane.
 
 Endpoints:
     GET  /health
@@ -8,14 +8,19 @@ Endpoints:
     GET  /tasks/{task_id}
     POST /tasks/{task_id}/refresh
     GET  /metrics
+    GET  /report                 (leadership report with per-task evidence)
+    GET  /dashboard              (server-rendered HTML dashboard)
 """
 
 from __future__ import annotations
 
 import json
 import logging
+from pathlib import Path
 
 from fastapi import Depends, FastAPI, HTTPException, Request
+from fastapi.responses import HTMLResponse
+from fastapi.templating import Jinja2Templates
 from pydantic import ValidationError
 from sqlmodel import Session, select
 
@@ -26,11 +31,13 @@ from .devin_client import DevinClient
 from .github_client import GitHubClient
 from .metrics import compute_metrics
 from .models import Task
+from .report import build_report
 from .schemas import (
     EventResult,
     GitHubIssueEvent,
     GitHubLabel,
     MetricsOut,
+    ReportOut,
     SimulateIssueRequest,
     TaskOut,
 )
@@ -40,13 +47,17 @@ from .webhook import verify_signature
 logging.basicConfig(level=logging.INFO)
 logger = logging.getLogger("autopilot")
 
+_templates_dir = Path(__file__).parent / "templates"
+templates = Jinja2Templates(directory=str(_templates_dir))
+
 app = FastAPI(
-    title="Devin Maintenance Autopilot",
+    title="Autonomous Maintenance Control Plane",
     version=__version__,
     description=(
         "Turns approved GitHub issues into autonomous Devin work sessions, "
-        "tracks the lifecycle, and reports outcomes. Devin is the remediation "
-        "engine; this service is orchestration + observability only."
+        "triages risk with deterministic policy, tracks lifecycle, generates "
+        "verification plans, and reports evidence. Devin is the execution "
+        "engine; this service is orchestration, policy, and observability."
     ),
 )
 
@@ -72,6 +83,52 @@ def _startup() -> None:
         settings.effective_dry_run,
         settings.target_repo_full_name or "(none)",
         settings.required_label,
+    )
+
+
+def _task_to_out(task: Task) -> TaskOut:
+    """Convert Task ORM → TaskOut, deserializing JSON fields."""
+
+    def _loads_list(raw: str | None) -> list | None:
+        if not raw:
+            return None
+        try:
+            return json.loads(raw)
+        except (json.JSONDecodeError, TypeError):
+            return None
+
+    def _loads_dict(raw: str | None) -> dict | None:
+        if not raw:
+            return None
+        try:
+            return json.loads(raw)
+        except (json.JSONDecodeError, TypeError):
+            return None
+
+    return TaskOut(
+        id=task.id,
+        repo_full_name=task.repo_full_name,
+        issue_number=task.issue_number,
+        issue_title=task.issue_title,
+        issue_url=task.issue_url,
+        status=task.status,
+        error=task.error,
+        devin_session_id=task.devin_session_id,
+        devin_session_url=task.devin_session_url,
+        pr_url=task.pr_url,
+        simulated=task.simulated,
+        risk_score=task.risk_score,
+        risk_level=task.risk_level,
+        triage_decision=task.triage_decision,
+        triage_reason=_loads_list(task.triage_reason),
+        policy_version=task.policy_version,
+        verification_plan=_loads_list(task.verification_plan),
+        evidence=_loads_dict(task.evidence),
+        issue_labels=_loads_list(task.issue_labels),
+        created_at=task.created_at,
+        updated_at=task.updated_at,
+        started_at=task.started_at,
+        completed_at=task.completed_at,
     )
 
 
@@ -145,16 +202,17 @@ def simulate_issue(
 
 
 @app.get("/tasks", response_model=list[TaskOut])
-def list_tasks(db: Session = Depends(get_session)) -> list[Task]:
-    return list(db.exec(select(Task).order_by(Task.created_at.desc())).all())
+def list_tasks(db: Session = Depends(get_session)) -> list[TaskOut]:
+    tasks = list(db.exec(select(Task).order_by(Task.created_at.desc())).all())
+    return [_task_to_out(t) for t in tasks]
 
 
 @app.get("/tasks/{task_id}", response_model=TaskOut)
-def get_task(task_id: int, db: Session = Depends(get_session)) -> Task:
+def get_task(task_id: int, db: Session = Depends(get_session)) -> TaskOut:
     task = db.get(Task, task_id)
     if task is None:
         raise HTTPException(status_code=404, detail="task not found")
-    return task
+    return _task_to_out(task)
 
 
 @app.post("/tasks/{task_id}/refresh", response_model=TaskOut)
@@ -164,13 +222,27 @@ def refresh(
     settings: Settings = Depends(get_settings),
     devin: DevinClient = Depends(get_devin),
     github: GitHubClient = Depends(get_github),
-) -> Task:
+) -> TaskOut:
     task = db.get(Task, task_id)
     if task is None:
         raise HTTPException(status_code=404, detail="task not found")
-    return refresh_task(db, task, settings, devin, github)
+    refreshed = refresh_task(db, task, settings, devin, github)
+    return _task_to_out(refreshed)
 
 
 @app.get("/metrics", response_model=MetricsOut)
 def metrics(db: Session = Depends(get_session)) -> MetricsOut:
     return compute_metrics(db)
+
+
+@app.get("/report", response_model=ReportOut)
+def report(db: Session = Depends(get_session)) -> ReportOut:
+    return build_report(db)
+
+
+@app.get("/dashboard", response_class=HTMLResponse)
+def dashboard(request: Request, db: Session = Depends(get_session)) -> HTMLResponse:
+    report_data = build_report(db)
+    return templates.TemplateResponse(
+        "dashboard.html", {"request": request, "report": report_data}
+    )

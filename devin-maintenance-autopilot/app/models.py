@@ -3,6 +3,7 @@
 from __future__ import annotations
 
 import enum
+import json
 from datetime import datetime, timezone
 
 from sqlmodel import Field, SQLModel
@@ -66,6 +67,22 @@ class Task(SQLModel, table=True):
 
     # Whether this task ran in simulation (no real Devin session).
     simulated: bool = False
+
+    # Policy triage (populated before session dispatch).
+    risk_score: int | None = None
+    risk_level: str | None = None
+    triage_decision: str | None = None
+    triage_reason: str | None = None  # JSON list of reasons
+    policy_version: str | None = None
+
+    # Verification plan (JSON list of checklist items).
+    verification_plan: str | None = None  # JSON
+
+    # Post-run evidence (JSON dict).
+    evidence: str | None = None  # JSON
+
+    # Issue labels snapshot.
+    issue_labels: str | None = None  # JSON list
 
     # Comment dedupe: remember what we've already announced on the issue.
     last_commented_status: str | None = None

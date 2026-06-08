@@ -1,10 +1,11 @@
-# Architecture — Devin Maintenance Autopilot
+# Architecture — Autonomous Maintenance Control Plane
 
 ## One-line mental model
 
-> **Detect approved work → package context → start a Devin session → track lifecycle → report outcomes.**
+> **Detect → triage (policy) → plan (verification) → dispatch (Devin) → track → evidence → report.**
 >
-> The app never knows *how* to fix the target repo. **Devin is the remediation engine.**
+> The app never knows *how* to fix the target repo. **Devin is the execution engine.**
+> The app decides *what is safe*, dispatches, and *proves it worked*.
 
 ## Component diagram
 
@@ -52,14 +53,21 @@
    `{opened, labeled, reopened}` that carry the `devin-ready` label.
 4. **Dedupe.** `services.py` refuses to start a second session for an issue that
    already has an active or completed task.
-5. **Package + dispatch.** `prompt.py` renders the standard instruction template;
-   `devin_client.py` calls `POST /v3/organizations/{org}/sessions`.
-6. **Persist.** A `Task` row is written to SQLite (`models.py`) with status
-   `started` and the Devin session id/url.
-7. **Announce.** `github_client.py` posts a comment on the issue (best-effort).
-8. **Reconcile.** `POST /tasks/{id}/refresh` polls the session, maps Devin status
-   → task status, captures the PR url, and posts status/PR comments (deduped).
-9. **Report.** `GET /tasks` and `GET /metrics` expose state for humans/dashboards.
+5. **Policy triage.** `policy.py` scores the issue (0–100) using labels, keywords,
+   body structure, and vagueness. Decision: `AUTO_FIX`, `NEEDS_HUMAN_APPROVAL`, or
+   `REJECT_TOO_RISKY`. Reasons and policy version are stored on the task.
+6. **Verification plan.** `verification.py` generates a task-specific checklist of
+   expected outcomes (e.g., "Confirm docs changed, no code changed").
+7. **Package + dispatch.** For `AUTO_FIX`: `prompt.py` renders the template;
+   `devin_client.py` calls `POST /v3/organizations/{org}/sessions`. For
+   `NEEDS_HUMAN`: task is paused. For `REJECT`: task is marked unsafe.
+8. **Persist.** A `Task` row is written to SQLite with status, triage data,
+   verification plan, and the Devin session id/url.
+9. **Announce.** `github_client.py` posts a comment with risk score and decision.
+10. **Reconcile.** `POST /tasks/{id}/refresh` polls the session, maps status,
+    captures PR url, builds post-run evidence, and posts comments.
+11. **Report.** `GET /report` returns a leadership report. `GET /dashboard`
+    renders an HTML dashboard. `GET /metrics` returns operational aggregates.
 
 ## Status mapping
 
@@ -88,15 +96,19 @@
 
 | File                | Responsibility                                            |
 |---------------------|-----------------------------------------------------------|
-| `app/main.py`       | FastAPI routes + dependency wiring                        |
+| `app/main.py`       | FastAPI routes + dependency wiring + Jinja2 dashboard     |
 | `app/config.py`     | `pydantic-settings` configuration                         |
-| `app/models.py`     | `Task` SQLModel + lifecycle enums                         |
+| `app/models.py`     | `Task` SQLModel + lifecycle enums + triage/evidence fields|
 | `app/database.py`   | Engine/session helpers                                    |
-| `app/schemas.py`    | Request/response + GitHub payload models                  |
+| `app/schemas.py`    | Request/response + GitHub payload + TaskEvidence/ReportOut|
 | `app/eligibility.py`| Pure eligibility rules                                    |
+| `app/policy.py`     | Deterministic triage: risk scoring + AUTO_FIX / NEEDS_HUMAN / REJECT |
+| `app/verification.py`| Verification plan generator per task type                |
+| `app/report.py`     | Leadership report builder (aggregates + per-task evidence)|
 | `app/prompt.py`     | Devin prompt template (the only "instructions" we own)    |
 | `app/devin_client.py`| Devin v3 API client + status mapping + simulation        |
 | `app/github_client.py`| Issue comment client (best-effort)                      |
-| `app/services.py`   | Orchestration: event → task → session → reconcile         |
-| `app/metrics.py`    | Aggregate tasks into leadership metrics                   |
+| `app/services.py`   | Orchestration: event → triage → verify → dispatch → evidence |
+| `app/metrics.py`    | Aggregate tasks into operational metrics                  |
 | `app/webhook.py`    | HMAC signature verification                               |
+| `app/templates/dashboard.html` | Jinja2 leadership dashboard template        |

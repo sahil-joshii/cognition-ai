@@ -1,11 +1,18 @@
 def _simulate(client, number):
+    """Submit a well-structured docs issue that passes AUTO_FIX triage."""
     return client.post(
         "/simulate/issue",
         json={
             "issue_number": number,
             "issue_title": f"task {number}",
-            "issue_body": "body",
-            "labels": ["devin-ready"],
+            "issue_body": (
+                "## Problem\nDocs need update.\n"
+                "## Expected outcome\nClarify setup.\n"
+                "## Suggested files to inspect\nREADME.md\n"
+                "## Definition of done\nDocs updated.\n"
+                "## Risk level\nVery low."
+            ),
+            "labels": ["devin-ready", "documentation"],
         },
     ).json()
 
@@ -22,19 +29,11 @@ def test_metrics_shape_and_counts(client):
     assert m["completed"] == 1
     assert m["started"] == 2
     assert m["simulated_tasks"] == 3
-    # One settled outcome, all successful.
     assert m["success_rate"] == 1.0
     assert m["open_prs"] == 1
-    # Required keys for the leadership dashboard are present.
     for key in (
-        "total_tasks",
-        "started",
-        "completed",
-        "failed",
-        "needs_human",
-        "success_rate",
-        "open_prs",
-        "average_duration_minutes",
+        "total_tasks", "started", "completed", "failed", "needs_human",
+        "success_rate", "open_prs", "average_duration_minutes",
     ):
         assert key in m
 

@@ -7,6 +7,7 @@ the remediation engine.
 
 from __future__ import annotations
 
+import json
 import logging
 
 from sqlmodel import Session, select
@@ -16,8 +17,10 @@ from .devin_client import DevinClient, DevinError, map_status
 from .eligibility import check_issue_event
 from .github_client import GitHubClient
 from .models import ACTIVE_STATUSES, Task, TaskStatus, utcnow
+from .policy import TriageDecision, triage
 from .prompt import build_prompt
 from .schemas import EventResult, GitHubIssueEvent
+from .verification import generate_verification_plan
 
 logger = logging.getLogger(__name__)
 
@@ -25,11 +28,14 @@ logger = logging.getLogger(__name__)
 # --- comment templates (observability) ---
 def _started_comment(task: Task, settings: Settings) -> str:
     sim = " _(simulation mode — no real Devin session was created)_" if task.simulated else ""
+    risk = f"\n- Risk: `{task.risk_level}` (score {task.risk_score})" if task.risk_score is not None else ""
+    decision = f"\n- Triage: `{task.triage_decision}`" if task.triage_decision else ""
     return (
         f"🤖 **Devin Maintenance Autopilot** picked up this issue.{sim}\n\n"
         f"- Task ID: `{task.id}`\n"
         f"- Status: `{task.status.value}`\n"
-        f"- Devin session: {task.devin_session_url}\n\n"
+        f"- Devin session: {task.devin_session_url}"
+        f"{risk}{decision}\n\n"
         f"Devin will investigate, make the smallest safe change, run relevant "
         f"checks, and open a PR referencing #{task.issue_number}."
     )
@@ -70,7 +76,7 @@ def handle_issue_event(
     devin: DevinClient,
     github: GitHubClient,
 ) -> EventResult:
-    """Evaluate an issue event and, if eligible, start a Devin session."""
+    """Evaluate an issue event and, if eligible, triage + start a Devin session."""
     repo_full_name = (
         event.repository.full_name
         if event.repository
@@ -94,6 +100,22 @@ def handle_issue_event(
             devin_session_url=existing.devin_session_url,
         )
 
+    # --- Policy triage ---
+    label_names = [l.name for l in event.issue.labels]
+    result = triage(
+        title=event.issue.title,
+        body=event.issue.body or "",
+        labels=label_names,
+    )
+
+    # --- Verification plan ---
+    v_plan = generate_verification_plan(
+        labels=label_names,
+        title=event.issue.title,
+        body=event.issue.body or "",
+        issue_number=event.issue.number,
+    )
+
     task = Task(
         repo_full_name=repo_full_name,
         issue_number=event.issue.number,
@@ -102,12 +124,56 @@ def handle_issue_event(
         issue_url=event.issue.html_url,
         status=TaskStatus.queued,
         simulated=devin.simulate,
+        risk_score=result.risk_score,
+        risk_level=result.risk_level.value,
+        triage_decision=result.decision.value,
+        triage_reason=json.dumps(result.reasons),
+        policy_version=result.policy_version,
+        verification_plan=json.dumps(v_plan),
+        issue_labels=json.dumps(label_names),
     )
     db.add(task)
     db.commit()
     db.refresh(task)
 
-    return _start_session(db, task, settings, devin, github)
+    # If policy rejects, stop here.
+    if result.decision == TriageDecision.REJECT_TOO_RISKY:
+        task.status = TaskStatus.needs_human
+        task.error = "Policy rejected: too risky for autonomous execution"
+        task.updated_at = utcnow()
+        db.add(task)
+        db.commit()
+        db.refresh(task)
+        return EventResult(
+            accepted=True,
+            reason=f"triaged as {result.decision.value}: {'; '.join(result.reasons)}",
+            task_id=task.id,
+            status=task.status,
+            triage_decision=result.decision.value,
+            risk_score=result.risk_score,
+            risk_level=result.risk_level.value,
+        )
+
+    # If NEEDS_HUMAN_APPROVAL, still create the task but mark needs_human
+    # so a reviewer can manually approve / override.
+    if result.decision == TriageDecision.NEEDS_HUMAN_APPROVAL:
+        task.status = TaskStatus.needs_human
+        task.updated_at = utcnow()
+        db.add(task)
+        db.commit()
+        db.refresh(task)
+        return EventResult(
+            accepted=True,
+            reason=f"triaged as {result.decision.value}: awaiting human approval",
+            task_id=task.id,
+            status=task.status,
+            triage_decision=result.decision.value,
+            risk_score=result.risk_score,
+            risk_level=result.risk_level.value,
+        )
+
+    # AUTO_FIX: proceed to create a Devin session.
+    return _start_session(db, task, settings, devin, github, result)
 
 
 def _start_session(
@@ -116,6 +182,7 @@ def _start_session(
     settings: Settings,
     devin: DevinClient,
     github: GitHubClient,
+    triage_result=None,
 ) -> EventResult:
     prompt = build_prompt(
         repo_full_name=task.repo_full_name,
@@ -168,6 +235,9 @@ def _start_session(
         task_id=task.id,
         status=task.status,
         devin_session_url=task.devin_session_url,
+        triage_decision=task.triage_decision,
+        risk_score=task.risk_score,
+        risk_level=task.risk_level,
     )
 
 
@@ -202,6 +272,12 @@ def refresh_task(
         task.pr_url = detail.pr_url
     if new_status in {TaskStatus.completed, TaskStatus.failed} and not task.completed_at:
         task.completed_at = utcnow()
+
+    # Build post-run evidence once settled.
+    if new_status in {TaskStatus.completed, TaskStatus.failed} and not task.evidence:
+        evidence = _build_evidence(task)
+        task.evidence = json.dumps(evidence)
+
     task.updated_at = utcnow()
     db.add(task)
     db.commit()
@@ -233,3 +309,35 @@ def refresh_task(
         db.refresh(task)
 
     return task
+
+
+def _build_evidence(task: Task) -> dict:
+    """Construct post-run evidence from what we know."""
+    is_docs = False
+    labels = json.loads(task.issue_labels) if task.issue_labels else []
+    lower_labels = {l.lower() for l in labels}
+    lower_title = task.issue_title.lower()
+    is_docs = bool(
+        lower_labels & {"documentation", "docs", "readme"}
+        or "contributing" in lower_title
+        or "readme" in lower_title
+    )
+
+    outcome = "review-ready PR" if task.pr_url else "completed (no PR detected)"
+    if task.status == TaskStatus.failed:
+        outcome = "failed"
+
+    return {
+        "issue_url": task.issue_url,
+        "devin_session_url": task.devin_session_url,
+        "pr_url": task.pr_url,
+        "files_changed": "documentation files" if is_docs else "unknown (check PR diff)",
+        "code_files_changed": "none" if is_docs else "check PR diff",
+        "tests_checks": (
+            "docs-only change; markdown validation"
+            if is_docs
+            else "see PR description for tests run"
+        ),
+        "outcome": outcome,
+        "risk": task.risk_level or "unknown",
+    }

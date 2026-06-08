@@ -1,10 +1,14 @@
 # Devin Maintenance Autopilot
 
-> Event-driven automation that turns approved GitHub issues into autonomous
-> [Devin](https://devin.ai) engineering sessions, tracks the lifecycle, and gives
-> engineering leaders visibility into whether autonomous work is working.
+> **Autonomous Maintenance Control Plane for [Devin](https://devin.ai).**
+> Policy-driven triage · Autonomous execution · Evidence-based reporting.
 
-**Devin is the remediation engine. This app is orchestration + observability.**
+*The unlock is not autonomous coding by itself; the unlock is making autonomous
+coding safe, measurable, and repeatable.*
+
+GitHub is the intake layer. **Policy triage** decides what is safe. **Devin** is the
+execution engine. This app provides **orchestration, observability, and evidence**.
+The dashboard and report give leadership confidence.
 
 ---
 
@@ -29,19 +33,25 @@ ignore. The backlog grows, quality degrades, and nobody has time.
 
 ## Solution
 
-Devin Maintenance Autopilot provides a thin, durable **orchestration layer**
-between GitHub Issues and the Devin v3 API:
+Devin Maintenance Autopilot is an **Autonomous Maintenance Control Plane** — a
+thin, policy-driven orchestration layer between GitHub Issues and the Devin v3 API:
 
 1. A maintainer labels an issue `devin-ready` — the only human gate.
-2. The app receives the event, verifies eligibility, packages the context, and
-   **starts a Devin session** via the v3 API.
-3. Devin autonomously branches, investigates, makes the smallest safe change,
-   runs relevant checks, and opens a PR — all without remediation logic in
-   this service.
-4. The app tracks the task lifecycle in SQLite and posts observability comments
-   on the GitHub issue (start, status changes, PR link).
-5. `/tasks` and `/metrics` expose task state and aggregate outcomes for
-   dashboards / leadership.
+2. The **policy/triage layer** classifies the issue (`AUTO_FIX`, `NEEDS_HUMAN_APPROVAL`,
+   `REJECT_TOO_RISKY`) using deterministic rules on labels, keywords, body structure,
+   and vagueness — no LLM, fully auditable.
+3. For `AUTO_FIX` issues, the app packages the context and **starts a Devin session**
+   via the v3 API. `NEEDS_HUMAN_APPROVAL` tasks pause for human review.
+4. Devin autonomously branches, investigates, makes the smallest safe change,
+   runs relevant checks, and opens a PR — zero remediation logic in this service.
+5. A **verification plan** is generated per task (e.g., "Confirm docs changed,
+   no production code changed, PR references issue").
+6. On completion, **post-run evidence** is captured: files changed, tests run,
+   outcome, risk level.
+7. `GET /report` returns a leadership report with per-task evidence, success rate,
+   estimated engineer minutes saved, and risk assessment.
+8. `GET /dashboard` renders a server-side HTML dashboard with summary cards and
+   a task evidence table.
 
 ## Architecture
 
@@ -51,22 +61,24 @@ diagram, request lifecycle, status-mapping table, and module map.
 ```
  GitHub issue (devin-ready)
           │
-    ┌─────▼────────────────────────────────────┐
-    │   Devin Maintenance Autopilot (FastAPI)    │
-    │   detect → package → dispatch → track     │
-    │       ┌───────────┐     ┌──────────┐      │
-    │       │ eligibility│     │ devin_client│   │
-    │       └─────┬─────┘     └────┬─────┘      │
-    │             │    Devin v3    │             │
-    │          ┌──▼────────────────▼──┐         │
-    │          │  services.py (core)  │         │
-    │          └──────────┬───────────┘         │
-    │                     │ SQLite              │
-    │              ┌──────▼──────┐              │
-    │              │  /tasks     │              │
-    │              │  /metrics   │              │
-    │              └─────────────┘              │
-    └───────────────────────────────────────────┘
+    ┌─────▼─────────────────────────────────────────────┐
+    │   Autonomous Maintenance Control Plane (FastAPI)   │
+    │                                                    │
+    │   eligibility → policy triage → verification plan  │
+    │       │            │                               │
+    │       ▼            ▼                               │
+    │   AUTO_FIX ──► devin_client ──► Devin v3 API       │
+    │   NEEDS_HUMAN ──► pause for approval               │
+    │   REJECT ──► mark unsafe                           │
+    │       │                                            │
+    │       ▼                                            │
+    │   services.py (orchestrate + evidence)              │
+    │       │ SQLite                                     │
+    │   ┌───▼──────────────────────────┐                 │
+    │   │  /tasks  /metrics  /report   │                 │
+    │   │  /dashboard                  │                 │
+    │   └──────────────────────────────┘                 │
+    └────────────────────────────────────────────────────┘
 ```
 
 ## Why Devin
@@ -103,30 +115,34 @@ No remediation logic. Devin receives the context and runs autonomously.
 ## Observability
 
 ### For the issue thread
-- Comment when Devin starts working.
+- Comment when Devin starts working (includes risk score and triage decision).
 - Comment on status changes.
 - Comment with the PR link when Devin opens one.
 
 ### For the engineering leader
 
-`GET /metrics` returns:
+**`GET /metrics`** — operational aggregate:
+```json
+{"total_tasks":3, "completed":1, "needs_human":1, "success_rate":0.5}
+```
 
+**`GET /report`** — leadership report with per-task evidence:
 ```json
 {
-  "total_tasks": 3,
-  "started": 3,
-  "completed": 1,
-  "failed": 0,
-  "needs_human": 1,
-  "success_rate": 0.5,
-  "open_prs": 1,
-  "average_duration_minutes": 12,
-  "simulated_tasks": 0
+  "issues_triaged": 3, "auto_approved": 2, "needs_human": 1,
+  "sessions_started": 2, "prs_opened": 1, "success_rate": 1.0,
+  "estimated_engineer_minutes_saved": 30.0,
+  "high_risk_autonomous_changes": 0,
+  "tasks": [{"issue_title": "...", "risk_score": 0, "triage_decision": "AUTO_FIX",
+             "verification_plan": [...], "evidence": {...}, ...}]
 }
 ```
 
-This answers: *How many tasks were dispatched? How many succeeded? How many
-require human attention? How quickly are they completing?*
+**`GET /dashboard`** — server-rendered HTML dashboard with summary cards,
+task evidence table, and the thesis statement.
+
+This answers: *How many tasks were dispatched? How many were safe to auto-approve?
+How many need human attention? What evidence do we have that it worked?*
 
 ### Task lifecycle
 
@@ -178,9 +194,11 @@ Then:
 
 ```bash
 curl http://localhost:8000/tasks          # see all tasks
-curl http://localhost:8000/tasks/1        # single task
+curl http://localhost:8000/tasks/1        # single task (with triage + evidence)
 curl -X POST http://localhost:8000/tasks/1/refresh   # poll Devin
-curl http://localhost:8000/metrics        # leadership dashboard
+curl http://localhost:8000/metrics        # operational metrics
+curl http://localhost:8000/report         # leadership report (JSON)
+open http://localhost:8000/dashboard      # leadership dashboard (HTML)
 ```
 
 ## Using a real GitHub webhook
@@ -213,9 +231,17 @@ report with live evidence, business impact, and submission checklist.
 
 ## Security and safety controls
 
+- **Deterministic policy triage.** Each issue is scored and classified before
+  any Devin session starts. `REJECT_TOO_RISKY` issues are blocked automatically.
+  `NEEDS_HUMAN_APPROVAL` issues pause for human review. Only `AUTO_FIX` issues
+  proceed autonomously.
 - **Label gate.** Only issues explicitly labeled `devin-ready` are eligible.
 - **Webhook verification.** `X-Hub-Signature-256` HMAC-SHA256 validation.
 - **Deduplication.** At most one active task per issue.
+- **Verification plans.** Each task gets a generated checklist of expected
+  outcomes to verify after Devin finishes.
+- **Post-run evidence.** Completed tasks capture files changed, code files,
+  tests run, outcome, and risk — auditable by any reviewer.
 - **ACU cap.** Optional `DEVIN_MAX_ACU_LIMIT` prevents runaway sessions.
 - **Prompt safety.** The Devin prompt includes "stop and explain what human input
   is needed" for ambiguous, unsafe, or oversized tasks (→ `needs_human`).

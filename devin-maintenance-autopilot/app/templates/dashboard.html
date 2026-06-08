@@ -1,0 +1,155 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Autonomous Maintenance Control Plane</title>
+<style>
+  :root {
+    --bg: #0f1117; --surface: #1a1d27; --border: #2a2d3a;
+    --text: #e1e4eb; --muted: #8b8fa3; --accent: #6c63ff;
+    --green: #22c55e; --yellow: #eab308; --red: #ef4444; --blue: #3b82f6;
+  }
+  * { margin: 0; padding: 0; box-sizing: border-box; }
+  body { font-family: -apple-system, BlinkMacSystemFont, 'Segoe UI', system-ui, sans-serif;
+         background: var(--bg); color: var(--text); padding: 2rem; line-height: 1.5; }
+  .thesis { max-width: 800px; margin: 0 auto 2rem; text-align: center; }
+  .thesis h1 { font-size: 1.5rem; margin-bottom: .5rem; }
+  .thesis p { color: var(--muted); font-size: .95rem; font-style: italic; max-width: 600px; margin: 0 auto; }
+  .cards { display: grid; grid-template-columns: repeat(auto-fit, minmax(160px, 1fr));
+           gap: 1rem; max-width: 1100px; margin: 0 auto 2.5rem; }
+  .card { background: var(--surface); border: 1px solid var(--border); border-radius: 10px;
+          padding: 1.25rem; text-align: center; }
+  .card .value { font-size: 2rem; font-weight: 700; }
+  .card .label { font-size: .8rem; color: var(--muted); margin-top: .25rem; text-transform: uppercase;
+                 letter-spacing: .04em; }
+  .card.green .value { color: var(--green); }
+  .card.yellow .value { color: var(--yellow); }
+  .card.red .value { color: var(--red); }
+  .card.blue .value { color: var(--blue); }
+  .card.accent .value { color: var(--accent); }
+  .table-wrap { max-width: 1100px; margin: 0 auto; overflow-x: auto; }
+  table { width: 100%; border-collapse: collapse; background: var(--surface);
+          border: 1px solid var(--border); border-radius: 10px; overflow: hidden; }
+  th { background: #15171f; text-transform: uppercase; font-size: .72rem;
+       letter-spacing: .05em; color: var(--muted); padding: .75rem 1rem; text-align: left; }
+  td { padding: .65rem 1rem; font-size: .85rem; border-top: 1px solid var(--border); vertical-align: top; }
+  a { color: var(--blue); text-decoration: none; }
+  a:hover { text-decoration: underline; }
+  .badge { display: inline-block; padding: .15rem .5rem; border-radius: 4px;
+           font-size: .72rem; font-weight: 600; text-transform: uppercase; }
+  .badge-auto { background: rgba(34,197,94,.15); color: var(--green); }
+  .badge-human { background: rgba(234,179,8,.15); color: var(--yellow); }
+  .badge-reject { background: rgba(239,68,68,.15); color: var(--red); }
+  .badge-vlow { background: rgba(34,197,94,.1); color: var(--green); }
+  .badge-low { background: rgba(59,130,246,.1); color: var(--blue); }
+  .badge-mod { background: rgba(234,179,8,.1); color: var(--yellow); }
+  .badge-high { background: rgba(239,68,68,.1); color: var(--red); }
+  .status-completed { color: var(--green); }
+  .status-started, .status-in_progress { color: var(--blue); }
+  .status-needs_human { color: var(--yellow); }
+  .status-failed { color: var(--red); }
+  .status-queued { color: var(--muted); }
+  .evidence-list { list-style: none; font-size: .78rem; color: var(--muted); }
+  .evidence-list li::before { content: "✓ "; color: var(--green); }
+  footer { text-align: center; color: var(--muted); font-size: .75rem; margin-top: 2rem; }
+</style>
+</head>
+<body>
+
+<div class="thesis">
+  <h1>Autonomous Maintenance Control Plane</h1>
+  <p>"The unlock is not autonomous coding by itself; the unlock is making autonomous coding safe, measurable, and repeatable."</p>
+</div>
+
+<div class="cards">
+  <div class="card accent">
+    <div class="value">{{ report.issues_triaged }}</div>
+    <div class="label">Issues Triaged</div>
+  </div>
+  <div class="card green">
+    <div class="value">{{ report.auto_approved }}</div>
+    <div class="label">Auto-Approved</div>
+  </div>
+  <div class="card yellow">
+    <div class="value">{{ report.needs_human }}</div>
+    <div class="label">Needs Human</div>
+  </div>
+  <div class="card blue">
+    <div class="value">{{ report.sessions_started }}</div>
+    <div class="label">Sessions Started</div>
+  </div>
+  <div class="card green">
+    <div class="value">{{ report.prs_opened }}</div>
+    <div class="label">PRs Opened</div>
+  </div>
+  <div class="card accent">
+    <div class="value">{{ report.estimated_engineer_minutes_saved | int }}</div>
+    <div class="label">Eng. Minutes Saved</div>
+  </div>
+  <div class="card {% if report.high_risk_autonomous_changes > 0 %}red{% else %}green{% endif %}">
+    <div class="value">{{ report.high_risk_autonomous_changes }}</div>
+    <div class="label">High-Risk Auto Changes</div>
+  </div>
+</div>
+
+<div class="table-wrap">
+<table>
+<thead>
+<tr>
+  <th>Issue</th>
+  <th>Risk</th>
+  <th>Decision</th>
+  <th>Status</th>
+  <th>Devin Session</th>
+  <th>PR</th>
+  <th>Evidence</th>
+</tr>
+</thead>
+<tbody>
+{% for t in report.tasks %}
+<tr>
+  <td><a href="{{ t.issue_url }}" target="_blank">#{{ t.issue_url.split('/')[-1] }} {{ t.issue_title | truncate(50) }}</a></td>
+  <td>
+    {% if t.risk_level == 'very_low' %}<span class="badge badge-vlow">{{ t.risk_level }}</span>
+    {% elif t.risk_level == 'low' %}<span class="badge badge-low">{{ t.risk_level }}</span>
+    {% elif t.risk_level == 'moderate' %}<span class="badge badge-mod">{{ t.risk_level }}</span>
+    {% else %}<span class="badge badge-high">{{ t.risk_level or 'n/a' }}</span>{% endif %}
+    <br><span style="font-size:.72rem;color:var(--muted)">score {{ t.risk_score }}</span>
+  </td>
+  <td>
+    {% if t.triage_decision == 'AUTO_FIX' %}<span class="badge badge-auto">Auto Fix</span>
+    {% elif t.triage_decision == 'NEEDS_HUMAN_APPROVAL' %}<span class="badge badge-human">Needs Human</span>
+    {% elif t.triage_decision == 'REJECT_TOO_RISKY' %}<span class="badge badge-reject">Rejected</span>
+    {% else %}<span class="badge">{{ t.triage_decision or 'n/a' }}</span>{% endif %}
+  </td>
+  <td><span class="status-{{ t.status }}">{{ t.status }}</span></td>
+  <td>{% if t.devin_session_url %}<a href="{{ t.devin_session_url }}" target="_blank">Session</a>{% else %}—{% endif %}</td>
+  <td>{% if t.pr_url %}<a href="{{ t.pr_url }}" target="_blank">PR</a>{% else %}—{% endif %}</td>
+  <td>
+    {% if t.evidence %}
+    <ul class="evidence-list">
+      {% for key, val in t.evidence.items() %}
+      <li><strong>{{ key }}:</strong> {{ val }}</li>
+      {% endfor %}
+    </ul>
+    {% elif t.verification_plan %}
+    <ul class="evidence-list">
+      {% for step in t.verification_plan %}
+      <li>{{ step }}</li>
+      {% endfor %}
+    </ul>
+    {% else %}—{% endif %}
+  </td>
+</tr>
+{% endfor %}
+</tbody>
+</table>
+</div>
+
+<footer>
+  Devin Maintenance Autopilot · Policy v{{ report.tasks[0].policy_version if report.tasks else '1.0.0' }} · Powered by <a href="https://devin.ai">Devin</a>
+</footer>
+
+</body>
+</html>
