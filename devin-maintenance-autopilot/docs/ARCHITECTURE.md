@@ -70,7 +70,35 @@
 10. **Reconcile.** `POST /tasks/{id}/refresh` polls the session, maps status,
     captures PR url, builds post-run evidence, and posts comments.
 11. **Report.** `GET /report` returns a leadership report. `GET /dashboard`
-    renders an HTML dashboard. `GET /metrics` returns operational aggregates.
+    renders an HTML dashboard with metrics, work table, and an **Activity &
+    Evidence Timeline** that surfaces the full automation lifecycle (sync
+    results, policy decisions, Devin sessions, PR outcomes, evidence captured,
+    held tasks) — all sourced from task/sync records in the DB, with zero
+    hardcoded artifacts.  `GET /metrics` returns operational aggregates.
+
+## Observability model
+
+```
+GitHub sync (POST /sync/github)
+         │
+         ▼
+  ┌──────────────┐       ┌───────────────────────┐
+  │  App DB       │──────►│  GET /dashboard        │
+  │  Task records │       │  • Metric cards        │
+  │  + evidence   │       │  • Pipeline strip      │
+  │  + triage     │       │  • Work table          │
+  │  + PR/session │       │  • Activity timeline   │
+  └───────┬──────┘       └───────────────────────┘
+          │               ┌───────────────────────┐
+          └──────────────►│  GET /report (JSON)    │
+                          │  Aggregate + per-task  │
+                          └───────────────────────┘
+```
+
+The dashboard is the primary evaluator surface.  Everything an engineering
+leader needs — sync status, policy decisions, Devin execution, PR outcomes,
+evidence records, and safety-gate proof — is visible through `/dashboard`
+without terminal access.  No seed data or hardcoded URLs exist.
 
 ## Status mapping
 

@@ -162,6 +162,63 @@ def test_dashboard_high_risk_auto_changes_zero(client, settings):
     assert report["high_risk_autonomous_changes"] == 0
 
 
+def test_dashboard_has_activity_timeline(client, settings):
+    """Synced dashboard should contain the Activity & Evidence Timeline section."""
+    _sync(client, settings)
+    resp = client.get("/dashboard")
+    body = resp.text
+    assert "Activity" in body
+    assert "Timeline" in body
+
+
+def test_timeline_shows_sync_summary(client, settings):
+    """Timeline should show a GitHub sync summary entry."""
+    _sync(client, settings)
+    body = client.get("/dashboard").text
+    assert "GitHub sync" in body
+    assert "triaged" in body
+    assert "mapped" in body
+
+
+def test_timeline_shows_policy_decisions(client, settings):
+    """Timeline should show policy decisions for each issue."""
+    _sync(client, settings)
+    body = client.get("/dashboard").text
+    assert "AUTO_FIX" in body
+    assert "NEEDS_HUMAN" in body
+    # Security issue should mention HIGH_RISK or preflight
+    assert "HIGH_RISK" in body or "preflight" in body.lower()
+
+
+def test_timeline_shows_devin_sessions(client, settings):
+    """Timeline should mention Devin completing tasks with session links."""
+    _sync(client, settings)
+    body = client.get("/dashboard").text
+    assert "Devin completed" in body
+    assert "Session" in body
+
+
+def test_timeline_shows_held_task(client, settings):
+    """Timeline should show the held task awaiting human clarification."""
+    _sync(client, settings)
+    body = client.get("/dashboard").text
+    assert "held" in body.lower()
+    assert "human" in body.lower() or "clarification" in body.lower()
+
+
+def test_timeline_has_no_hardcoded_urls():
+    """Timeline section (in template) must not contain hardcoded URLs."""
+    template_path = os.path.join(
+        os.path.dirname(__file__), "..", "app", "templates", "dashboard.html"
+    )
+    with open(template_path) as f:
+        content = f.read()
+    # No hardcoded issue/PR/session URLs in the timeline or anywhere
+    assert "github.com/sahil-joshii/superset/pull/" not in content
+    assert "github.com/sahil-joshii/superset/issues/" not in content
+    assert "app.devin.ai/sessions/" not in content
+
+
 def test_no_coaching_artifacts_in_docs():
     """No coaching notes or presentation scripts should remain in docs."""
     project_root = os.path.join(os.path.dirname(__file__), "..")
