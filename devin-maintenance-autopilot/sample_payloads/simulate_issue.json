@@ -1,0 +1,8 @@
+{
+  "issue_number": 1,
+  "issue_title": "Clarify local setup steps in CONTRIBUTING.md",
+  "issue_body": "The CONTRIBUTING guide is missing the step to install pre-commit hooks. New contributors hit failures on their first commit. Add a short, explicit step.",
+  "action": "labeled",
+  "labels": ["documentation", "devin-ready"],
+  "repo_full_name": "sahil-joshii/superset"
+}

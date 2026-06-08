@@ -1,0 +1,21 @@
+services:
+  autopilot:
+    build: .
+    image: devin-maintenance-autopilot
+    ports:
+      - "8000:8000"
+    # Loads your local .env if present. All vars have safe defaults, so the
+    # service still boots (in simulation mode) with no .env at all.
+    # (requires Docker Compose v2.24+ for the optional `required: false`.)
+    env_file:
+      - path: .env
+        required: false
+    environment:
+      # Persist the SQLite DB on the mounted volume.
+      DATABASE_URL: sqlite:////data/autopilot.db
+    volumes:
+      - autopilot-data:/data
+    restart: unless-stopped
+
+volumes:
+  autopilot-data:

@@ -1,0 +1,540 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Autonomous Maintenance Control Plane</title>
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+<link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700&display=swap" rel="stylesheet">
+<style>
+  :root {
+    --bg: #f6f8fa; --surface: #ffffff; --surface-hover: #f9fafb;
+    --border: #d1d9e0; --border-light: #e1e8ed;
+    --text: #1f2328; --text-secondary: #59636e; --text-muted: #8b949e;
+    --green: #1a7f37; --green-bg: #dafbe1; --green-subtle: #f0fdf4;
+    --yellow: #9a6700; --yellow-bg: #fff8c5; --yellow-subtle: #fffbeb;
+    --red: #d1242f; --red-bg: #ffebe9; --red-subtle: #fef2f2;
+    --blue: #0969da; --blue-bg: #ddf4ff; --blue-subtle: #eff6ff;
+    --purple: #8250df; --purple-bg: #fbefff; --purple-subtle: #f5f0ff;
+    --gray: #6e7781;
+    --radius: 8px; --radius-lg: 12px;
+    --shadow-sm: 0 1px 2px rgba(31,35,40,.04);
+    --shadow: 0 1px 3px rgba(31,35,40,.06), 0 1px 2px rgba(31,35,40,.04);
+  }
+  * { margin: 0; padding: 0; box-sizing: border-box; }
+  body { font-family: 'Inter', -apple-system, BlinkMacSystemFont, 'Segoe UI', system-ui, sans-serif;
+         background: var(--bg); color: var(--text); line-height: 1.5; -webkit-font-smoothing: antialiased; }
+
+  /* --- Icon helper --- */
+  .icon { display: inline-flex; align-items: center; justify-content: center; width: 16px; height: 16px; flex-shrink: 0; }
+  .icon svg { width: 100%; height: 100%; }
+  .icon-sm { width: 14px; height: 14px; }
+  .icon-lg { width: 20px; height: 20px; }
+  .metric-icon { width: 18px; height: 18px; opacity: .55; margin-bottom: 2px; }
+  .stage-icon { width: 16px; height: 16px; opacity: .45; margin-bottom: 2px; }
+
+  /* --- Header --- */
+  .header { padding: 24px 32px 20px; background: var(--surface);
+            border-bottom: 1px solid var(--border); box-shadow: var(--shadow-sm); }
+  .header-top { display: flex; align-items: center; justify-content: space-between; flex-wrap: wrap; gap: 12px; }
+  .header h1 { font-size: 18px; font-weight: 600; letter-spacing: -0.02em; color: var(--text);
+               display: flex; align-items: center; gap: 8px; }
+  .header .subtitle { font-size: 13px; color: var(--text-secondary); margin-top: 2px; }
+  .chips { display: flex; gap: 8px; flex-wrap: wrap; }
+  .chip { display: inline-flex; align-items: center; gap: 5px; padding: 3px 10px;
+          border-radius: 20px; font-size: 11px; font-weight: 500;
+          border: 1px solid var(--border-light); color: var(--text-secondary); background: var(--bg); }
+  .chip .dot { width: 6px; height: 6px; border-radius: 50%; }
+  .chip .dot-green { background: var(--green); }
+  .chip .dot-blue { background: var(--blue); }
+  .chip .dot-purple { background: var(--purple); }
+
+  /* --- Main container --- */
+  .main { max-width: 1200px; margin: 0 auto; padding: 28px 32px 48px; }
+
+  /* --- Metric strip --- */
+  .metrics { display: grid; grid-template-columns: repeat(6, 1fr); gap: 14px; margin-bottom: 24px; }
+  .metric { background: var(--surface); border: 1px solid var(--border-light); border-radius: var(--radius-lg);
+            padding: 18px 20px; box-shadow: var(--shadow-sm); transition: box-shadow .15s; }
+  .metric:hover { box-shadow: var(--shadow); }
+  .metric .value { font-size: 30px; font-weight: 700; line-height: 1.1; font-feature-settings: 'tnum'; }
+  .metric .label { font-size: 11px; color: var(--text-muted); text-transform: uppercase;
+                   letter-spacing: 0.05em; margin-top: 6px; font-weight: 500; }
+  .metric.safe .value { color: var(--green); }
+  .metric.warn .value { color: var(--yellow); }
+  .metric.neutral .value { color: var(--text); }
+
+  /* --- Pipeline bar --- */
+  .pipeline { display: flex; align-items: stretch; margin-bottom: 24px;
+              background: var(--surface); border: 1px solid var(--border-light); border-radius: var(--radius-lg);
+              overflow: hidden; box-shadow: var(--shadow-sm); }
+  .pipeline-stage { flex: 1; padding: 16px 16px; text-align: center; position: relative; }
+  .pipeline-stage + .pipeline-stage { border-left: 1px solid var(--border-light); }
+  .pipeline-stage .stage-name { font-size: 10px; text-transform: uppercase; letter-spacing: 0.06em;
+                                 color: var(--text-muted); margin-bottom: 4px; font-weight: 600; }
+  .pipeline-stage .stage-value { font-size: 20px; font-weight: 700; color: var(--text); font-feature-settings: 'tnum'; }
+  .pipeline-stage .stage-detail { font-size: 11px; color: var(--text-secondary); margin-top: 2px; }
+  .pipeline-stage .arrow { position: absolute; right: -7px; top: 50%; transform: translateY(-50%);
+                            font-size: 14px; color: var(--text-muted); z-index: 1;
+                            background: var(--surface); padding: 2px; }
+
+  /* --- Filter chips --- */
+  .filters { display: flex; gap: 6px; margin-bottom: 16px; flex-wrap: wrap; }
+  .filter-chip { padding: 5px 14px; border-radius: 20px; font-size: 12px; font-weight: 500;
+                 border: 1px solid var(--border-light); background: var(--surface); color: var(--text-secondary);
+                 cursor: pointer; transition: all .15s; }
+  .filter-chip:hover { border-color: var(--border); color: var(--text); background: var(--surface-hover); }
+  .filter-chip.active { background: var(--blue-bg); border-color: var(--blue); color: var(--blue); font-weight: 600; }
+
+  /* --- Table --- */
+  .table-wrap { overflow-x: auto; border: 1px solid var(--border-light); border-radius: var(--radius-lg);
+                box-shadow: var(--shadow-sm); }
+  table { width: 100%; border-collapse: collapse; background: var(--surface); }
+  th { background: var(--bg); font-size: 11px; text-transform: uppercase; letter-spacing: 0.05em;
+       color: var(--text-muted); padding: 10px 16px; text-align: left; font-weight: 600; white-space: nowrap;
+       border-bottom: 1px solid var(--border-light); }
+  td { padding: 14px 16px; font-size: 13px; border-top: 1px solid var(--border-light); vertical-align: top; }
+  tr:hover td { background: var(--surface-hover); }
+  a { color: var(--blue); text-decoration: none; }
+  a:hover { text-decoration: underline; }
+
+  /* --- Issue cell --- */
+  .issue-cell { display: flex; flex-direction: column; gap: 5px; }
+  .issue-title { font-weight: 500; font-size: 13px; color: var(--text); }
+  .issue-title:hover { color: var(--blue); }
+  .type-chip { display: inline-block; padding: 2px 8px; border-radius: 10px; font-size: 10px;
+               font-weight: 600; text-transform: uppercase; letter-spacing: 0.03em; width: fit-content; }
+  .type-docs { background: var(--blue-bg); color: var(--blue); }
+  .type-testing { background: var(--purple-bg); color: var(--purple); }
+  .type-security { background: var(--red-bg); color: var(--red); }
+  .type-ambiguous { background: var(--yellow-bg); color: var(--yellow); }
+
+  /* --- Badges --- */
+  .badge { display: inline-flex; align-items: center; gap: 4px; padding: 3px 10px; border-radius: 6px;
+           font-size: 11px; font-weight: 600; text-transform: uppercase; }
+  .badge-auto { background: var(--green-bg); color: var(--green); }
+  .badge-preflight { background: var(--purple-bg); color: var(--purple); }
+  .badge-human { background: var(--yellow-bg); color: var(--yellow); }
+  .badge-reject { background: var(--red-bg); color: var(--red); }
+
+  /* --- Risk bar --- */
+  .risk-cell { display: flex; align-items: center; gap: 8px; }
+  .risk-bar-track { width: 40px; height: 4px; background: var(--border-light); border-radius: 2px; overflow: hidden; }
+  .risk-bar-fill { height: 100%; border-radius: 2px; }
+  .risk-label { font-size: 11px; font-weight: 600; text-transform: uppercase; white-space: nowrap; }
+  .risk-vlow { color: var(--green); }
+  .risk-low { color: var(--blue); }
+  .risk-mod { color: var(--yellow); }
+  .risk-high { color: var(--red); }
+
+  /* --- Status --- */
+  .status { font-size: 12px; font-weight: 500; }
+  .status-completed { color: var(--green); }
+  .status-started, .status-in_progress { color: var(--blue); }
+  .status-needs_human { color: var(--yellow); }
+  .status-failed { color: var(--red); }
+  .status-queued { color: var(--text-muted); }
+
+  /* --- Evidence details --- */
+  details { font-size: 12px; }
+  details summary { cursor: pointer; color: var(--blue); font-size: 12px; font-weight: 500;
+                    list-style: none; display: flex; align-items: center; gap: 4px; }
+  details summary::-webkit-details-marker { display: none; }
+  details summary::before { content: "▸"; font-size: 10px; transition: transform .15s; }
+  details[open] summary::before { transform: rotate(90deg); }
+  details .evidence-body { margin-top: 8px; padding: 12px 14px; background: var(--bg);
+                           border-radius: var(--radius); border: 1px solid var(--border-light); }
+  .ev-row { display: flex; gap: 8px; padding: 3px 0; font-size: 12px; }
+  .ev-key { color: var(--text-muted); min-width: 100px; flex-shrink: 0; font-weight: 500; }
+  .ev-val { color: var(--text-secondary); word-break: break-word; }
+  .ev-val a { font-size: 12px; }
+
+  /* --- Footer --- */
+  .footer { border-top: 1px solid var(--border-light); padding: 18px 32px; background: var(--surface);
+            display: flex; justify-content: center; gap: 32px; flex-wrap: wrap; }
+  .footer-item { font-size: 12px; color: var(--text-secondary); display: flex; align-items: center; gap: 6px;
+                 font-weight: 500; }
+  .footer-item .fi-dot { width: 8px; height: 8px; border-radius: 50%; }
+
+  /* --- Activity timeline --- */
+  .timeline-section { margin-top: 28px; }
+  .timeline-heading { font-size: 13px; font-weight: 600; text-transform: uppercase; letter-spacing: 0.05em;
+                      color: var(--text-muted); margin-bottom: 12px; display: flex; align-items: center; gap: 6px; }
+  .timeline { background: var(--surface); border: 1px solid var(--border-light); border-radius: var(--radius-lg);
+              box-shadow: var(--shadow-sm); overflow: hidden; }
+  .tl-entry { display: flex; gap: 12px; padding: 10px 16px; font-size: 12.5px; line-height: 1.5;
+              border-bottom: 1px solid var(--border-light); align-items: flex-start; }
+  .tl-entry:last-child { border-bottom: none; }
+  .tl-icon { flex-shrink: 0; width: 20px; height: 20px; border-radius: 50%; display: flex;
+             align-items: center; justify-content: center; margin-top: 1px; }
+  .tl-icon svg { width: 12px; height: 12px; }
+  .tl-icon-sync { background: var(--blue-bg); color: var(--blue); }
+  .tl-icon-policy { background: var(--green-bg); color: var(--green); }
+  .tl-icon-human { background: var(--yellow-bg); color: var(--yellow); }
+  .tl-icon-session { background: var(--purple-bg); color: var(--purple); }
+  .tl-icon-pr { background: var(--blue-bg); color: var(--blue); }
+  .tl-icon-evidence { background: var(--green-bg); color: var(--green); }
+  .tl-icon-held { background: var(--yellow-bg); color: var(--yellow); }
+  .tl-text { color: var(--text-secondary); }
+  .tl-text strong { color: var(--text); font-weight: 600; }
+  .tl-text a { color: var(--blue); text-decoration: none; font-weight: 500; }
+  .tl-text a:hover { text-decoration: underline; }
+
+  @media (max-width: 900px) {
+    .metrics { grid-template-columns: repeat(3, 1fr); }
+    .pipeline { flex-direction: column; }
+    .pipeline-stage + .pipeline-stage { border-left: none; border-top: 1px solid var(--border-light); }
+    .pipeline-stage .arrow { display: none; }
+    .header, .main, .footer { padding-left: 16px; padding-right: 16px; }
+  }
+</style>
+</head>
+<body>
+
+<!-- Header -->
+<div class="header">
+  <div class="header-top">
+    <div>
+      <h1><svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><circle cx="12" cy="12" r="3"/><path d="M19.4 15a1.65 1.65 0 00.33 1.82l.06.06a2 2 0 010 2.83 2 2 0 01-2.83 0l-.06-.06a1.65 1.65 0 00-1.82-.33 1.65 1.65 0 00-1 1.51V21a2 2 0 01-2 2 2 2 0 01-2-2v-.09A1.65 1.65 0 009 19.4a1.65 1.65 0 00-1.82.33l-.06.06a2 2 0 01-2.83 0 2 2 0 010-2.83l.06-.06A1.65 1.65 0 004.68 15a1.65 1.65 0 00-1.51-1H3a2 2 0 01-2-2 2 2 0 012-2h.09A1.65 1.65 0 004.6 9a1.65 1.65 0 00-.33-1.82l-.06-.06a2 2 0 010-2.83 2 2 0 012.83 0l.06.06A1.65 1.65 0 009 4.68a1.65 1.65 0 001-1.51V3a2 2 0 012-2 2 2 0 012 2v.09a1.65 1.65 0 001 1.51 1.65 1.65 0 001.82-.33l.06-.06a2 2 0 012.83 0 2 2 0 010 2.83l-.06.06A1.65 1.65 0 0019.4 9a1.65 1.65 0 001.51 1H21a2 2 0 012 2 2 2 0 01-2 2h-.09a1.65 1.65 0 00-1.51 1z"/></svg>Autonomous Maintenance Control Plane</h1>
+      <div class="subtitle">Policy-gated Devin execution for safe, measurable engineering maintenance.</div>
+    </div>
+    <div class="chips">
+      <span class="chip"><span class="dot dot-green"></span>Policy v{{ report.tasks[0].policy_version if report.tasks else '1.0.0' }}</span>
+      <span class="chip"><span class="dot dot-blue"></span>sahil-joshii/superset</span>
+      <span class="chip"><span class="dot dot-green"></span>Live evidence</span>
+      <span class="chip"><span class="dot dot-purple"></span>Devin-backed</span>
+    </div>
+  </div>
+</div>
+
+<div class="main">
+
+{% if report.issues_triaged == 0 %}
+<!-- Empty state -->
+<div style="text-align:center;padding:80px 20px;color:var(--text-secondary)">
+  <div style="font-size:48px;margin-bottom:16px;opacity:.4">⚙</div>
+  <h2 style="color:var(--text);margin-bottom:8px;font-weight:600">No tasks synced yet</h2>
+  <p style="max-width:500px;margin:0 auto 24px;line-height:1.6">
+    Sync issues and PRs from GitHub to populate the dashboard.
+  </p>
+  <div style="background:var(--surface);border:1px solid var(--border-light);border-radius:var(--radius-lg);padding:20px;max-width:500px;margin:0 auto;text-align:left;font-family:'SF Mono',SFMono-Regular,Consolas,'Liberation Mono',Menlo,monospace;font-size:13px;line-height:1.8;box-shadow:var(--shadow-sm)">
+    <div style="color:var(--text-muted)"># Set environment variables</div>
+    <div>export GITHUB_TOKEN=&lt;your-token&gt;</div>
+    <div>export TARGET_REPO_FULL_NAME=owner/repo</div>
+    <div style="margin-top:8px;color:var(--text-muted)"># Sync from GitHub</div>
+    <div>curl -X POST http://localhost:8000/sync/github</div>
+    <div style="margin-top:8px;color:var(--text-muted)"># Then reload this page</div>
+  </div>
+</div>
+{% else %}
+<!-- Executive metric strip -->
+<div class="metrics">
+  <div class="metric neutral">
+    <svg class="metric-icon" viewBox="0 0 24 24" fill="none" stroke="var(--text-muted)" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M14 2H6a2 2 0 00-2 2v16a2 2 0 002 2h12a2 2 0 002-2V8z"/><polyline points="14 2 14 8 20 8"/><line x1="16" y1="13" x2="8" y2="13"/><line x1="16" y1="17" x2="8" y2="17"/></svg>
+    <div class="value">{{ report.issues_triaged }}</div>
+    <div class="label">Issues / Findings Triaged</div>
+  </div>
+  <div class="metric safe">
+    <svg class="metric-icon" viewBox="0 0 24 24" fill="none" stroke="var(--green)" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M22 11.08V12a10 10 0 11-5.93-9.14"/><polyline points="22 4 12 14.01 9 11.01"/></svg>
+    <div class="value">{{ report.auto_approved }}</div>
+    <div class="label">Auto-Approved</div>
+  </div>
+  <div class="metric" style="border-left: 3px solid var(--purple)">
+    <svg class="metric-icon" viewBox="0 0 24 24" fill="none" stroke="var(--purple)" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M16 21v-2a4 4 0 00-4-4H5a4 4 0 00-4 4v2"/><circle cx="8.5" cy="7" r="4"/><polyline points="17 11 19 13 23 9"/></svg>
+    <div class="value" style="color:var(--purple)">{{ report.human_approved_after_preflight }}</div>
+    <div class="label">Human-Approved Preflight</div>
+  </div>
+  <div class="metric safe">
+    <svg class="metric-icon" viewBox="0 0 24 24" fill="none" stroke="var(--green)" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><circle cx="18" cy="18" r="3"/><circle cx="6" cy="6" r="3"/><path d="M13 6h3a2 2 0 012 2v7"/><path d="M6 9v12"/></svg>
+    <div class="value">{{ report.prs_opened }}</div>
+    <div class="label">PRs Opened</div>
+  </div>
+  <div class="metric neutral">
+    <svg class="metric-icon" viewBox="0 0 24 24" fill="none" stroke="var(--text-muted)" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><circle cx="12" cy="12" r="10"/><polyline points="12 6 12 12 16 14"/></svg>
+    <div class="value">{{ report.estimated_engineer_minutes_saved | int }}</div>
+    <div class="label">Est. Minutes Saved</div>
+  </div>
+  <div class="metric {% if report.high_risk_autonomous_changes > 0 %}warn{% else %}safe{% endif %}">
+    <svg class="metric-icon" viewBox="0 0 24 24" fill="none" stroke="{% if report.high_risk_autonomous_changes > 0 %}var(--yellow){% else %}var(--green){% endif %}" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M12 22s8-4 8-10V5l-8-3-8 3v7c0 6 8 10 8 10z"/></svg>
+    <div class="value">{{ report.high_risk_autonomous_changes }}</div>
+    <div class="label">High-Risk Auto Changes</div>
+  </div>
+</div>
+
+<!-- Pipeline stage bar -->
+<div class="pipeline">
+  <div class="pipeline-stage">
+    <svg class="stage-icon" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M21 15v4a2 2 0 01-2 2H5a2 2 0 01-2-2v-4"/><polyline points="7 10 12 15 17 10"/><line x1="12" y1="15" x2="12" y2="3"/></svg>
+    <div class="stage-name">Intake</div>
+    <div class="stage-value">{{ report.issues_triaged }}</div>
+    <div class="stage-detail">issues / findings</div>
+    <span class="arrow">›</span>
+  </div>
+  <div class="pipeline-stage">
+    <svg class="stage-icon" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><polygon points="12 2 2 7 12 12 22 7 12 2"/><polyline points="2 17 12 22 22 17"/><polyline points="2 12 12 17 22 12"/></svg>
+    <div class="stage-name">Policy Triage</div>
+    <div class="stage-value">{{ report.auto_approved + report.human_approved_after_preflight }}</div>
+    <div class="stage-detail">{{ report.auto_approved }} auto, {{ report.human_approved_after_preflight }} preflight{% if report.needs_human %}, {{ report.needs_human }} held{% endif %}</div>
+    <span class="arrow">›</span>
+  </div>
+  <div class="pipeline-stage">
+    <svg class="stage-icon" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><rect x="2" y="3" width="20" height="14" rx="2" ry="2"/><line x1="8" y1="21" x2="16" y2="21"/><line x1="12" y1="17" x2="12" y2="21"/></svg>
+    <div class="stage-name">Devin Session</div>
+    <div class="stage-value">{{ report.sessions_started }}</div>
+    <div class="stage-detail">sessions started</div>
+    <span class="arrow">›</span>
+  </div>
+  <div class="pipeline-stage">
+    <svg class="stage-icon" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><circle cx="18" cy="18" r="3"/><circle cx="6" cy="6" r="3"/><path d="M13 6h3a2 2 0 012 2v7"/><path d="M6 9v12"/></svg>
+    <div class="stage-name">PR Opened</div>
+    <div class="stage-value">{{ report.prs_opened }}</div>
+    <div class="stage-detail">review-ready</div>
+    <span class="arrow">›</span>
+  </div>
+  <div class="pipeline-stage">
+    <svg class="stage-icon" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><polyline points="9 11 12 14 22 4"/><path d="M21 12v7a2 2 0 01-2 2H5a2 2 0 01-2-2V5a2 2 0 012-2h11"/></svg>
+    <div class="stage-name">Evidence Captured</div>
+    <div class="stage-value">{{ report.tasks | selectattr('outcome') | selectattr('outcome', 'equalto', 'review-ready PR') | list | length }}</div>
+    <div class="stage-detail">completed</div>
+  </div>
+</div>
+
+<!-- Filter chips -->
+<div class="filters">
+  <button class="filter-chip active" data-filter="all">All</button>
+  <button class="filter-chip" data-filter="auto_fix">Auto-fix</button>
+  <button class="filter-chip" data-filter="needs_human">Needs human</button>
+  <button class="filter-chip" data-filter="completed">Completed</button>
+  <button class="filter-chip" data-filter="security">Security</button>
+  <button class="filter-chip" data-filter="testing">Testing</button>
+  <button class="filter-chip" data-filter="docs">Docs</button>
+</div>
+
+<!-- Work items table -->
+<div class="table-wrap">
+<table>
+<thead>
+<tr>
+  <th>Issue / Finding</th>
+  <th>Decision</th>
+  <th>Risk</th>
+  <th>Execution</th>
+  <th>Outcome</th>
+  <th>Evidence</th>
+</tr>
+</thead>
+<tbody>
+{% for t in report.tasks %}
+{% set labels = t.triage_reason|join(' ')|lower if t.triage_reason else '' %}
+{% set is_security = 'security' in labels or 'dependency' in labels or 'scanner' in labels or (t.issue_title and 'security' in t.issue_title|lower) or (t.issue_title and 'pyjwt' in t.issue_title|lower) or (t.issue_title and 'upgrade' in t.issue_title|lower) or (t.issue_title and 'cve' in t.issue_title|lower) %}
+{% set is_testing = 'testing' in labels or (t.issue_title and ('test' in t.issue_title|lower or 'unit test' in t.issue_title|lower)) %}
+{% set is_docs = 'documentation' in labels or 'docs' in labels or (t.issue_title and ('document' in t.issue_title|lower or 'contributing' in t.issue_title|lower or 'readme' in t.issue_title|lower)) %}
+{% set lane_type = 'security' if is_security else ('testing' if is_testing else ('docs' if is_docs else 'ambiguous')) %}
+{% set filter_classes = [] %}
+{% if t.triage_decision == 'AUTO_FIX' %}{% set _ = filter_classes.append('auto_fix') %}{% endif %}
+{% if t.triage_decision == 'HUMAN_APPROVED_AFTER_PREFLIGHT' %}{% set _ = filter_classes.append('auto_fix') %}{% endif %}
+{% if t.triage_decision == 'NEEDS_HUMAN_APPROVAL' %}{% set _ = filter_classes.append('needs_human') %}{% endif %}
+{% if t.status == 'completed' %}{% set _ = filter_classes.append('completed') %}{% endif %}
+{% set _ = filter_classes.append(lane_type) %}
+<tr data-filters="{{ filter_classes | join(' ') }}">
+  <td>
+    <div class="issue-cell">
+      <span class="type-chip type-{{ lane_type }}">{{ lane_type }}</span>
+      <a href="{{ t.issue_url }}" target="_blank" class="issue-title">#{{ t.issue_url.split('/')[-1] }} {{ t.issue_title | truncate(55) }}</a>
+    </div>
+  </td>
+  <td>
+    {% if t.triage_decision == 'AUTO_FIX' %}<span class="badge badge-auto"><svg width="12" height="12" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.5" stroke-linecap="round" stroke-linejoin="round"><polyline points="20 6 9 17 4 12"/></svg>Auto Fix</span>
+    {% elif t.triage_decision == 'HUMAN_APPROVED_AFTER_PREFLIGHT' %}<span class="badge badge-preflight"><svg width="12" height="12" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.5" stroke-linecap="round" stroke-linejoin="round"><path d="M16 21v-2a4 4 0 00-4-4H5a4 4 0 00-4 4v2"/><circle cx="8.5" cy="7" r="4"/><polyline points="17 11 19 13 23 9"/></svg>Preflight Approved</span>
+    {% elif t.triage_decision == 'NEEDS_HUMAN_APPROVAL' %}<span class="badge badge-human"><svg width="12" height="12" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.5" stroke-linecap="round" stroke-linejoin="round"><circle cx="12" cy="12" r="10"/><line x1="12" y1="8" x2="12" y2="12"/><line x1="12" y1="16" x2="12.01" y2="16"/></svg>Needs Human</span>
+    {% elif t.triage_decision == 'REJECT_TOO_RISKY' %}<span class="badge badge-reject"><svg width="12" height="12" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.5" stroke-linecap="round" stroke-linejoin="round"><circle cx="12" cy="12" r="10"/><line x1="15" y1="9" x2="9" y2="15"/><line x1="9" y1="9" x2="15" y2="15"/></svg>Rejected</span>
+    {% else %}<span class="badge">{{ t.triage_decision or 'n/a' }}</span>{% endif %}
+    {% if t.triage_reason %}<div style="font-size:11px;color:var(--text-muted);margin-top:4px">{{ t.triage_reason[0] | truncate(60) }}</div>{% endif %}
+  </td>
+  <td>
+    <div class="risk-cell">
+      {% set risk_class = 'risk-vlow' if t.risk_level == 'very_low' else ('risk-low' if t.risk_level == 'low' else ('risk-mod' if t.risk_level == 'moderate' else 'risk-high')) %}
+      <div class="risk-bar-track">
+        <div class="risk-bar-fill {{ risk_class }}" style="width:{{ [t.risk_score or 0, 100] | min }}%;background:currentColor"></div>
+      </div>
+      <span class="risk-label {{ risk_class }}">{{ (t.risk_level or 'n/a') | replace('_', ' ') }}</span>
+    </div>
+  </td>
+  <td>
+    {% if t.devin_session_url %}<a href="{{ t.devin_session_url }}" target="_blank"><span class="status status-{{ t.status }}">Session ↗</span></a>
+    {% else %}<span style="color:var(--text-muted)">Held</span>{% endif %}
+  </td>
+  <td>
+    {% if t.pr_url %}<a href="{{ t.pr_url }}" target="_blank">PR ↗</a>
+    {% elif t.triage_decision == 'NEEDS_HUMAN_APPROVAL' %}<span style="color:var(--yellow)">Needs clarification</span>
+    {% else %}—{% endif %}
+  </td>
+  <td>
+    {% if t.evidence or t.verification_plan %}
+    <details>
+      <summary>View evidence</summary>
+      <div class="evidence-body">
+        {% if t.evidence %}
+          {% for key, val in t.evidence.items() %}
+          <div class="ev-row">
+            <span class="ev-key">{{ key | replace('_', ' ') | title }}</span>
+            <span class="ev-val">{% if val and ('http://' in val|string or 'https://' in val|string) %}<a href="{{ val }}" target="_blank">{{ val | truncate(60) }}</a>{% else %}{{ val }}{% endif %}</span>
+          </div>
+          {% endfor %}
+        {% endif %}
+        {% if t.verification_plan %}
+        <div class="ev-row" style="margin-top:6px;border-top:1px solid var(--border-light);padding-top:6px">
+          <span class="ev-key">Verification</span>
+          <span class="ev-val">
+            {% for step in t.verification_plan %}<div style="padding:1px 0">{{ step }}</div>{% endfor %}
+          </span>
+        </div>
+        {% endif %}
+        {% if t.devin_session_url %}
+        <div class="ev-row">
+          <span class="ev-key">Session</span>
+          <span class="ev-val"><a href="{{ t.devin_session_url }}" target="_blank">{{ t.devin_session_url }}</a></span>
+        </div>
+        {% endif %}
+        {% if t.pr_url %}
+        <div class="ev-row">
+          <span class="ev-key">Pull Request</span>
+          <span class="ev-val"><a href="{{ t.pr_url }}" target="_blank">{{ t.pr_url }}</a></span>
+        </div>
+        {% endif %}
+        <div class="ev-row">
+          <span class="ev-key">Risk Reason</span>
+          <span class="ev-val">{% if t.triage_reason %}{% for r in t.triage_reason %}{{ r }}{% if not loop.last %}; {% endif %}{% endfor %}{% else %}—{% endif %}</span>
+        </div>
+      </div>
+    </details>
+    {% elif t.triage_decision == 'NEEDS_HUMAN_APPROVAL' %}
+    <details>
+      <summary>View details</summary>
+      <div class="evidence-body">
+        <div class="ev-row"><span class="ev-key">Status</span><span class="ev-val">No session started</span></div>
+        <div class="ev-row"><span class="ev-key">Reason</span><span class="ev-val">{% if t.triage_reason %}{% for r in t.triage_reason %}{{ r }}{% if not loop.last %}; {% endif %}{% endfor %}{% else %}Ambiguous target — needs human clarification{% endif %}</span></div>
+        <div class="ev-row"><span class="ev-key">Safety Gate</span><span class="ev-val" style="color:var(--green)">Working as designed — policy held this task for review</span></div>
+      </div>
+    </details>
+    {% else %}—{% endif %}
+  </td>
+</tr>
+{% endfor %}
+</tbody>
+</table>
+</div>
+
+<!-- Activity timeline -->
+<div class="timeline-section">
+  <div class="timeline-heading">
+    <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><circle cx="12" cy="12" r="10"/><polyline points="12 6 12 12 16 14"/></svg>
+    Activity &amp; Evidence Timeline
+  </div>
+  <div class="timeline">
+    <!-- Sync summary -->
+    <div class="tl-entry">
+      <span class="tl-icon tl-icon-sync"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.5" stroke-linecap="round" stroke-linejoin="round"><path d="M21 2v6h-6"/><path d="M3 12a9 9 0 0115.36-6.36L21 8"/><path d="M3 22v-6h6"/><path d="M21 12a9 9 0 01-15.36 6.36L3 16"/></svg></span>
+      <span class="tl-text"><strong>GitHub sync</strong> — {{ report.issues_triaged }} issue{{ 's' if report.issues_triaged != 1 }} triaged, {{ report.prs_opened }} PR{{ 's' if report.prs_opened != 1 }} mapped from <strong>{{ report.tasks[0].issue_url.split('/issues')[0].split('github.com/')[-1] if report.tasks else 'unknown' }}</strong>.
+        {% set excluded_count = report.tasks | length - report.issues_triaged %}
+        {% if report.issues_triaged < (report.tasks | length) %} {{ (report.tasks | length) - report.issues_triaged }} duplicate excluded.{% endif %}
+      </span>
+    </div>
+
+    <!-- Per-task policy + execution entries -->
+    {% for t in report.tasks %}
+    {% set issue_num = t.issue_url.split('/')[-1] %}
+
+    <!-- Policy decision -->
+    <div class="tl-entry">
+      {% if t.triage_decision == 'AUTO_FIX' %}
+      <span class="tl-icon tl-icon-policy"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.5" stroke-linecap="round" stroke-linejoin="round"><polyline points="20 6 9 17 4 12"/></svg></span>
+      <span class="tl-text"><strong>Policy triaged #{{ issue_num }}</strong> as <strong>AUTO_FIX</strong> (risk {{ t.risk_score }}) — safe for autonomous Devin execution.</span>
+      {% elif t.triage_decision == 'HUMAN_APPROVED_AFTER_PREFLIGHT' %}
+      <span class="tl-icon tl-icon-session"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.5" stroke-linecap="round" stroke-linejoin="round"><path d="M12 22s8-4 8-10V5l-8-3-8 3v7c0 6 8 10 8 10z"/></svg></span>
+      <span class="tl-text"><strong>Policy triaged #{{ issue_num }}</strong> as <strong>HIGH_RISK</strong> (risk {{ t.risk_score }}), but a human approved bounded preflight remediation.</span>
+      {% elif t.triage_decision == 'NEEDS_HUMAN_APPROVAL' %}
+      <span class="tl-icon tl-icon-human"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.5" stroke-linecap="round" stroke-linejoin="round"><circle cx="12" cy="12" r="10"/><line x1="12" y1="8" x2="12" y2="12"/><line x1="12" y1="16" x2="12.01" y2="16"/></svg></span>
+      <span class="tl-text"><strong>Policy triaged #{{ issue_num }}</strong> as <strong>NEEDS_HUMAN</strong> (risk {{ t.risk_score }}) — {% if t.triage_reason %}{{ t.triage_reason[-1] | truncate(80) }}{% else %}issue did not name an exact file/function/message{% endif %}.</span>
+      {% else %}
+      <span class="tl-icon tl-icon-held"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.5" stroke-linecap="round" stroke-linejoin="round"><circle cx="12" cy="12" r="10"/><line x1="15" y1="9" x2="9" y2="15"/><line x1="9" y1="9" x2="15" y2="15"/></svg></span>
+      <span class="tl-text"><strong>Policy triaged #{{ issue_num }}</strong> as <strong>{{ t.triage_decision }}</strong> (risk {{ t.risk_score }}).</span>
+      {% endif %}
+    </div>
+
+    <!-- Devin session + PR (if any) -->
+    {% if t.devin_session_url %}
+    <div class="tl-entry">
+      <span class="tl-icon tl-icon-session"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.5" stroke-linecap="round" stroke-linejoin="round"><rect x="2" y="3" width="20" height="14" rx="2" ry="2"/><line x1="8" y1="21" x2="16" y2="21"/><line x1="12" y1="17" x2="12" y2="21"/></svg></span>
+      <span class="tl-text"><strong>Devin completed #{{ issue_num }}</strong>{% if t.pr_url %} and opened <a href="{{ t.pr_url }}" target="_blank">PR ↗</a>{% endif %}{% if t.triage_decision == 'HUMAN_APPROVED_AFTER_PREFLIGHT' %} after human-approved security preflight{% endif %}. <a href="{{ t.devin_session_url }}" target="_blank">Session ↗</a></span>
+    </div>
+    {% endif %}
+
+    <!-- Evidence summary -->
+    {% if t.evidence %}
+    <div class="tl-entry">
+      <span class="tl-icon tl-icon-evidence"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.5" stroke-linecap="round" stroke-linejoin="round"><polyline points="9 11 12 14 22 4"/><path d="M21 12v7a2 2 0 01-2 2H5a2 2 0 01-2-2V5a2 2 0 012-2h11"/></svg></span>
+      <span class="tl-text"><strong>Evidence captured</strong> for #{{ issue_num }}: {% set _d = [] %}{% if t.evidence.get('tests_passed') %}{% set _ = _d.append(1) %}{{ t.evidence['tests_passed'] }} test{{ 's' if t.evidence['tests_passed'] != 1 }} passed{% endif %}{% if t.evidence.get('verification') %}{% if _d %}, {% endif %}{% set _ = _d.append(1) %}{{ t.evidence['verification'] }}{% endif %}{% if t.evidence.get('files_changed_count') is not none %}{% if _d %}, {% endif %}{% set _ = _d.append(1) %}{{ t.evidence['files_changed_count'] }} file{{ 's' if t.evidence['files_changed_count'] != 1 }} changed{% endif %}{% if not _d %}docs-only change{% endif %}{% if t.evidence.get('outcome') %} → {{ t.evidence['outcome'] }}{% endif %}.</span>
+    </div>
+    {% endif %}
+
+    <!-- Held task explanation -->
+    {% if t.triage_decision == 'NEEDS_HUMAN_APPROVAL' and not t.devin_session_url %}
+    <div class="tl-entry">
+      <span class="tl-icon tl-icon-held"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.5" stroke-linecap="round" stroke-linejoin="round"><rect x="3" y="11" width="18" height="11" rx="2" ry="2"/><path d="M7 11V7a5 5 0 0110 0v4"/></svg></span>
+      <span class="tl-text"><strong>#{{ issue_num }} held</strong> — awaiting human clarification. Safety gate working as designed.</span>
+    </div>
+    {% endif %}
+
+    {% endfor %}
+  </div>
+</div>
+
+{% endif %}
+</div><!-- /main -->
+
+<!-- Footer status bar -->
+<div class="footer">
+  <div class="footer-item">
+    <span class="fi-dot" style="background:var(--green)"></span>
+    {{ report.high_risk_autonomous_changes }} high-risk autonomous changes
+  </div>
+  <div class="footer-item">
+    <span class="fi-dot" style="background:var(--blue)"></span>
+    {{ report.prs_opened }} review-ready PRs
+  </div>
+  <div class="footer-item">
+    <span class="fi-dot" style="background:var(--red)"></span>
+    {% set security_count = report.tasks | selectattr('issue_title', 'defined') | list | length %}
+    {% set sec_remediated = [] %}
+    {% for t in report.tasks %}{% if t.issue_title and ('security' in t.issue_title|lower or 'pyjwt' in t.issue_title|lower or 'upgrade' in t.issue_title|lower or 'cve' in t.issue_title|lower) and t.pr_url %}{% set _ = sec_remediated.append(1) %}{% endif %}{% endfor %}
+    {{ sec_remediated | length }} scanner-driven finding{% if sec_remediated | length != 1 %}s{% endif %} remediated
+  </div>
+  <div class="footer-item">
+    <span class="fi-dot" style="background:var(--yellow)"></span>
+    {{ report.needs_human }} task{% if report.needs_human != 1 %}s{% endif %} held for human input
+  </div>
+</div>
+
+<script>
+(function(){
+  var chips = document.querySelectorAll('.filter-chip');
+  var rows = document.querySelectorAll('tbody tr');
+  chips.forEach(function(chip){
+    chip.addEventListener('click', function(){
+      chips.forEach(function(c){ c.classList.remove('active'); });
+      chip.classList.add('active');
+      var f = chip.getAttribute('data-filter');
+      rows.forEach(function(row){
+        if (f === 'all') { row.style.display = ''; return; }
+        var filters = (row.getAttribute('data-filters') || '').split(' ');
+        row.style.display = filters.indexOf(f) >= 0 ? '' : 'none';
+      });
+    });
+  });
+})();
+</script>
+
+</body>
+</html>

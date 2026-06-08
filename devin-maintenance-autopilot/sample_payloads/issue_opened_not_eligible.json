@@ -1,0 +1,13 @@
+{
+  "action": "opened",
+  "issue": {
+    "number": 2,
+    "title": "App crashes randomly sometimes",
+    "body": "Not sure what causes this. Happens occasionally.",
+    "html_url": "https://github.com/sahil-joshii/superset/issues/2",
+    "labels": [
+      { "name": "bug" }
+    ]
+  },
+  "repository": { "full_name": "sahil-joshii/superset" }
+}

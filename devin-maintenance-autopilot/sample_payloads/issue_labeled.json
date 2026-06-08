@@ -1,0 +1,15 @@
+{
+  "action": "labeled",
+  "label": { "name": "devin-ready" },
+  "issue": {
+    "number": 1,
+    "title": "Clarify local setup steps in CONTRIBUTING.md",
+    "body": "The CONTRIBUTING guide is missing the step to install pre-commit hooks. New contributors hit failures on their first commit. Add a short, explicit step.",
+    "html_url": "https://github.com/sahil-joshii/superset/issues/1",
+    "labels": [
+      { "name": "documentation" },
+      { "name": "devin-ready" }
+    ]
+  },
+  "repository": { "full_name": "sahil-joshii/superset" }
+}
