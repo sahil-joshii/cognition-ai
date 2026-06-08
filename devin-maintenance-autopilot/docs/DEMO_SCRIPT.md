@@ -61,6 +61,13 @@ execution engine; this app is the policy, orchestration & observability layer.*
    > "The app announced that Devin picked up the issue with risk score
    > and triage decision — anyone watching sees it in real time."
 
+6. **(Second live session)** Show [issue #3](https://github.com/sahil-joshii/superset/issues/3)
+   and [PR #6](https://github.com/sahil-joshii/superset/pull/6):
+   > "We ran a second session — this one adding unit tests for a pure utility
+   > function. Same pipeline: preflight triage → AUTO_FIX → Devin session →
+   > clean test-only PR. 5 tests, 0.64s, zero production code changes.
+   > [Session](https://app.devin.ai/sessions/767e3ba32a4f4583a8b507f633d18bd6)."
+
 ---
 
 ## 2:15–3:30 — HOW (tracking, evidence & leadership report)

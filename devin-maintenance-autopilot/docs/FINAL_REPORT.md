@@ -61,7 +61,7 @@ Simulation mode (zero credits) | Full architecture docs at `docs/ARCHITECTURE.md
 
 ## Live Demo Evidence
 
-### Issue → Session → PR (end-to-end proof)
+### Session 1: Issue #2 → Documentation fix (end-to-end proof)
 
 | Step | Artifact | Link |
 |------|----------|------|
@@ -71,7 +71,24 @@ Simulation mode (zero credits) | Full architecture docs at `docs/ARCHITECTURE.md
 | 4. Devin session | API-created, playbook-attached | [Session](https://app.devin.ai/sessions/7afab35ce90f440681eb7a304456ccfb) |
 | 5. Devin PR | Autonomous fix referencing #2 | [PR #5](https://github.com/sahil-joshii/superset/pull/5) |
 
-### API call that created the session
+### Session 2: Issue #3 → Unit tests for `datetime_to_epoch` (test-only)
+
+| Step | Artifact | Link |
+|------|----------|------|
+| 1. Issue created | sahil-joshii/superset #3 | [Issue #3](https://github.com/sahil-joshii/superset/issues/3) |
+| 2. Label applied | `devin-ready`, `testing` | visible on issue |
+| 3. Preflight analysis | Conservative risk assessment | RUN_LIVE_NOW recommendation |
+| 4. Devin session | API-created, playbook-attached, ACU-capped at 10 | [Session](https://app.devin.ai/sessions/767e3ba32a4f4583a8b507f633d18bd6) |
+| 5. Devin PR | 5 unit tests for `datetime_to_epoch` | [PR #6](https://github.com/sahil-joshii/superset/pull/6) |
+
+**Session 2 details:**
+- Target: `datetime_to_epoch` in `superset/utils/dates.py` — pure function, zero prior unit tests
+- Files changed: 1 (new test file only: `tests/unit_tests/utils/dates_tests.py`, 53 lines)
+- Tests: 5 passed in 0.64s (epoch, naive, tz-aware UTC, tz-aware non-UTC, pre-epoch)
+- Production code changes: none
+- Policy-driven: preflight analysis confirmed AUTO_FIX, then dispatched with ACU cap
+
+### API call that created session 1
 
 ```bash
 curl -X POST "https://api.devin.ai/v3/organizations/$DEVIN_ORG_ID/sessions" \
@@ -87,12 +104,12 @@ curl -X POST "https://api.devin.ai/v3/organizations/$DEVIN_ORG_ID/sessions" \
 # Response: {"session_id": "7afab35c...", "status": "new"}
 ```
 
-### Additional Superset issues (ready for future sessions)
+### Additional Superset issues
 
-| # | Title | Risk |
-|---|-------|------|
-| [#3](https://github.com/sahil-joshii/superset/issues/3) | Add unit tests for a small pure utility function | Low |
-| [#4](https://github.com/sahil-joshii/superset/issues/4) | Improve clarity of one user-facing error message or docstring | Very low |
+| # | Title | Risk | Status |
+|---|-------|------|--------|
+| [#3](https://github.com/sahil-joshii/superset/issues/3) | Add unit tests for a small pure utility function | Low | Completed → [PR #6](https://github.com/sahil-joshii/superset/pull/6) |
+| [#4](https://github.com/sahil-joshii/superset/issues/4) | Improve clarity of one user-facing error message or docstring | Very low | Ready for future session |
 
 ### Devin playbook
 
