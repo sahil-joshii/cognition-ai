@@ -8,6 +8,7 @@ from __future__ import annotations
 
 from functools import lru_cache
 
+from pydantic import field_validator
 from pydantic_settings import BaseSettings, SettingsConfigDict
 
 
@@ -25,6 +26,13 @@ class Settings(BaseSettings):
     devin_playbook_id: str | None = None
     # Optional cap so a runaway session can't burn unlimited credits.
     devin_max_acu_limit: int | None = None
+
+    @field_validator("devin_max_acu_limit", mode="before")
+    @classmethod
+    def _empty_str_to_none(cls, v: object) -> object:
+        if v == "":
+            return None
+        return v
 
     # --- GitHub ---
     github_token: str = ""
