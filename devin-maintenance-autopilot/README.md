@@ -8,6 +8,18 @@
 
 ---
 
+## Live demo artifacts
+
+| Artifact | Link |
+|----------|------|
+| Automation repo PR | [cognition-ai PR #1](https://github.com/sahil-joshii/cognition-ai/pull/1) |
+| Superset fork issue | [sahil-joshii/superset #2](https://github.com/sahil-joshii/superset/issues/2) |
+| Devin-created PR | [sahil-joshii/superset PR #5](https://github.com/sahil-joshii/superset/pull/5) |
+| Devin session | [Session 7afab35c](https://app.devin.ai/sessions/7afab35ce90f440681eb7a304456ccfb) |
+| Devin playbook | [Maintenance Issue Remediation](https://app.devin.ai/settings/playbooks/c102e1ae05b54e50af11b67fb4628c0e) |
+
+---
+
 ## Problem
 
 Every engineering team carries a backlog of low-risk maintenance: documentation
@@ -195,6 +207,9 @@ network calls, no credentials, no credits.
 
 See [`docs/DEMO_SCRIPT.md`](docs/DEMO_SCRIPT.md) for a scripted 5-minute
 walkthrough (What → How → Why → When).
+
+See [`docs/FINAL_REPORT.md`](docs/FINAL_REPORT.md) for the complete project
+report with live evidence, business impact, and submission checklist.
 
 ## Security and safety controls
 
