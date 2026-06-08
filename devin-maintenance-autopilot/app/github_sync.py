@@ -31,6 +31,9 @@ _DEVIN_SESSION_RE = re.compile(
     r"https?://app\.devin\.ai/sessions/([0-9a-f]{32})"
 )
 
+# Issues with these labels are excluded from sync (duplicates, superseded, etc.)
+EXCLUDE_LABELS = {"duplicate", "superseded", "ignore-autopilot", "wontfix"}
+
 
 def _gh_get(url: str, headers: dict, params: dict | None = None) -> list[dict]:
     """Fetch all pages from a GitHub list endpoint."""
@@ -159,6 +162,29 @@ def sync_from_github(db: Session, settings: Settings) -> dict:
     )
     # Filter out PRs (GitHub API returns PRs as issues too)
     issues = [i for i in issues if "pull_request" not in i]
+
+    # Filter out issues with exclusion labels (duplicate, superseded, etc.)
+    def _has_exclude_label(iss: dict) -> bool:
+        labels = {lab["name"].lower() for lab in iss.get("labels", [])}
+        return bool(labels & EXCLUDE_LABELS)
+
+    excluded = [i for i in issues if _has_exclude_label(i)]
+    issues = [i for i in issues if not _has_exclude_label(i)]
+
+    # Deduplicate: if multiple issues share a title, keep only the one
+    # with the highest issue number (most recent). Earlier duplicates
+    # are excluded automatically.
+    title_best: dict[str, dict] = {}
+    for iss in issues:
+        t = iss.get("title", "").strip().lower()
+        existing = title_best.get(t)
+        if existing is None or iss["number"] > existing["number"]:
+            if existing is not None:
+                excluded.append(existing)
+            title_best[t] = iss
+        else:
+            excluded.append(iss)
+    issues = list(title_best.values())
 
     # 2. Fetch all PRs (open + closed)
     prs = _gh_get(
@@ -304,6 +330,7 @@ def sync_from_github(db: Session, settings: Settings) -> dict:
     return {
         "repo": repo,
         "issues_found": len(issues),
+        "issues_excluded": len(excluded),
         "prs_found": len(prs),
         "prs_mapped": len(pr_map),
         "tasks_created": created,

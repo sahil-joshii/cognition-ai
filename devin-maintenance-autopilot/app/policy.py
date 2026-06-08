@@ -121,6 +121,49 @@ def _vagueness_score(body: str) -> tuple[int, list[str]]:
     return 0, []
 
 
+# Phrases that signal a vague/underspecified target requiring human judgment.
+_VAGUE_TARGET_PHRASES = re.compile(
+    r"\b(one\s+(?:user[- ]facing|public|single)\s+\w+|"
+    r"improve\s+clarity|"
+    r"a\s+single\s+(?:clearer|public)|"
+    r"grep\s+for\s+a\s+|"
+    r"or\s+a\s+thin\s+docstring)\b",
+    re.IGNORECASE,
+)
+
+
+def _ambiguity_score(title: str, body: str) -> tuple[int, list[str]]:
+    """Detect issues that don't name a specific file, function, or message.
+
+    An issue like "improve one user-facing error message" is ambiguous because
+    Devin would have to choose which message to change — that's a product
+    decision, not a safe autonomous fix.
+    """
+    text = f"{title} {body}"
+    lower_body = body.lower()
+
+    # If the issue names an exact file path, it's specific enough
+    has_exact_file = bool(re.search(r"\b[\w/]+\.\w{1,4}\b", body)
+                         and not re.search(r"grep\s+for", lower_body))
+
+    # If the issue names an exact function/class, it's specific enough
+    has_exact_target = bool(
+        re.search(r"`[a-zA-Z_]\w+`", body)  # backtick-quoted identifier
+        or re.search(r"function\s+`?\w+`?|class\s+`?\w+`?|def\s+`?\w+`?", lower_body)
+    )
+
+    # Check for vague target phrases
+    vague_matches = _VAGUE_TARGET_PHRASES.findall(text)
+
+    if vague_matches and not has_exact_target:
+        penalty = 20
+        return penalty, [
+            f"ambiguous target — no exact file/function named (+{penalty})",
+        ]
+
+    return 0, []
+
+
 def triage(
     title: str,
     body: str,
@@ -135,6 +178,7 @@ def triage(
         lambda: _keyword_score(f"{title} {body}"),
         lambda: _structure_score(body),
         lambda: _vagueness_score(body),
+        lambda: _ambiguity_score(title, body),
     ]:
         delta, reasons = scorer()
         base_score += delta

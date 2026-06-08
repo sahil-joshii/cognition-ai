@@ -59,12 +59,46 @@ MOCK_ISSUES = [
     {
         "number": 4,
         "title": "Improve clarity of one user-facing error message or docstring",
-        "body": "Make it better.",
+        "body": (
+            "## Problem\n"
+            "Some error messages / docstrings are terse and don't tell the user "
+            "how to recover. A single clearer message improves the developer/user "
+            "experience.\n"
+            "## Expected outcome\n"
+            "Improve exactly one user-facing error message or a single public "
+            "function's docstring to be clearer and more actionable.\n"
+            "## Suggested files to inspect\n"
+            "- Grep for a `raise ValueError(...)` with a terse message\n"
+            "- Or a thin docstring on a public utility\n"
+            "## Definition of done\n"
+            "- One clearer message or docstring\n"
+            "- No production code behavior changes"
+        ),
         "html_url": "https://github.com/sahil-joshii/superset/issues/4",
         "labels": [{"name": "devin-ready"}],
         "state": "open",
     },
 ]
+
+# Issue #1 is a duplicate of #2 (same title)
+MOCK_ISSUE_DUPLICATE = {
+    "number": 1,
+    "title": "Document pre-commit install step in CONTRIBUTING",
+    "body": "Same as #2.",
+    "html_url": "https://github.com/sahil-joshii/superset/issues/1",
+    "labels": [{"name": "devin-ready"}, {"name": "documentation"}],
+    "state": "open",
+}
+
+# Issue with an exclusion label
+MOCK_ISSUE_SUPERSEDED = {
+    "number": 99,
+    "title": "Old task",
+    "body": "Superseded.",
+    "html_url": "https://github.com/sahil-joshii/superset/issues/99",
+    "labels": [{"name": "devin-ready"}, {"name": "superseded"}],
+    "state": "open",
+}
 
 MOCK_PRS = [
     {
@@ -116,12 +150,30 @@ MOCK_PRS = [
 
 
 def _mock_gh_get(url, headers=None, params=None, timeout=None):
-    """Return mock GitHub API responses based on the URL."""
+    """Return mock GitHub API responses based on the URL (4 core issues)."""
     resp = MagicMock(spec=httpx.Response)
     resp.links = {}
 
     if "/issues" in url and "/comments" not in url:
         resp.json.return_value = MOCK_ISSUES
+    elif "/pulls" in url:
+        resp.json.return_value = MOCK_PRS
+    else:
+        resp.json.return_value = []
+
+    resp.raise_for_status = MagicMock()
+    return resp
+
+
+def _mock_gh_get_with_extras(url, headers=None, params=None, timeout=None):
+    """Mock that includes duplicate #1 and superseded #99."""
+    resp = MagicMock(spec=httpx.Response)
+    resp.links = {}
+
+    if "/issues" in url and "/comments" not in url:
+        resp.json.return_value = MOCK_ISSUES + [
+            MOCK_ISSUE_DUPLICATE, MOCK_ISSUE_SUPERSEDED
+        ]
     elif "/pulls" in url:
         resp.json.return_value = MOCK_PRS
     else:
@@ -144,6 +196,36 @@ def test_sync_creates_tasks(client, settings):
     assert data["issues_found"] == 4
     assert data["prs_mapped"] == 3
     assert data["tasks_created"] == 4
+
+
+def test_sync_excludes_superseded_labels(client, settings):
+    """Issues with 'superseded' label should be excluded from sync."""
+    settings.github_token = "test-token"
+    settings.target_repo_full_name = "sahil-joshii/superset"
+
+    with patch("app.github_sync.httpx.get", side_effect=_mock_gh_get_with_extras):
+        resp = client.post("/sync/github")
+
+    data = resp.json()
+    # #99 has 'superseded' label, #1 is deduped (same title as #2, lower number)
+    assert data["issues_excluded"] == 2
+    assert data["issues_found"] == 4  # only the 4 core issues
+    assert data["tasks_created"] == 4
+
+
+def test_sync_deduplicates_by_title(client, settings):
+    """Duplicate issue #1 (same title as #2) should be excluded."""
+    settings.github_token = "test-token"
+    settings.target_repo_full_name = "sahil-joshii/superset"
+
+    with patch("app.github_sync.httpx.get", side_effect=_mock_gh_get_with_extras):
+        client.post("/sync/github")
+
+    report = client.get("/report").json()
+    issue_numbers = [t["issue_url"].split("/")[-1] for t in report["tasks"]]
+    assert "1" not in issue_numbers  # #1 deduped in favor of #2
+    assert "2" in issue_numbers
+    assert "99" not in issue_numbers  # #99 excluded by label
 
 
 def test_sync_maps_issue2_to_pr5(client, settings):

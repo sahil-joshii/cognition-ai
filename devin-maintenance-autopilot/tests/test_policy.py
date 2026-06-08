@@ -40,10 +40,23 @@ def test_test_issue_needs_approval_or_auto():
 
 
 def test_ambiguous_issue_needs_human():
-    """Issue #4 scenario: short body, no 'definition of done', no low-risk label."""
+    """Issue #4 scenario: structured body but vague target — no exact file/function."""
     result = triage(
         title="Improve clarity of one user-facing error message or docstring",
-        body="Some error messages are terse.",
+        body=(
+            "## Problem\n"
+            "Some error messages / docstrings are terse and don't tell the user "
+            "how to recover. A single clearer message improves the experience.\n"
+            "## Expected outcome\n"
+            "Improve exactly one user-facing error message or a single public "
+            "function's docstring to be clearer.\n"
+            "## Suggested files to inspect\n"
+            "- Grep for a `raise ValueError(...)` with a terse message\n"
+            "- Or a thin docstring on a public utility\n"
+            "## Definition of done\n"
+            "- One clearer message or docstring\n"
+            "- No production code behavior changes"
+        ),
         labels=["devin-ready"],
     )
     assert result.decision == TriageDecision.NEEDS_HUMAN_APPROVAL
