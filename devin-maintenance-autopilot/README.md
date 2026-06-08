@@ -188,6 +188,30 @@ cp .env.example .env          # optionally fill in keys
 docker compose up --build
 ```
 
+## Evaluator quickstart
+
+```bash
+# 1. Build and start
+docker compose up --build
+
+# 2. Sync real GitHub state (requires GITHUB_TOKEN in .env)
+curl -X POST http://localhost:8000/sync/github
+
+# 3. Open the dashboard
+open http://localhost:8000/dashboard
+
+# 4. View the leadership report
+curl http://localhost:8000/report
+
+# 5. Run the test suite in a separate terminal
+pip install -r requirements.txt && pytest
+```
+
+Without `GITHUB_TOKEN`, the dashboard shows an empty state until real GitHub
+state can be synced. Without `DEVIN_API_KEY`, the app can still run in
+simulation mode without starting paid Devin sessions. The full test suite runs
+with zero credentials because external APIs are mocked.
+
 ## Simulating an issue event
 
 ```bash
@@ -266,6 +290,9 @@ duplicating them.
 
 See [`docs/FINAL_REPORT.md`](docs/FINAL_REPORT.md) for the complete project
 report with live evidence, business impact, and safety controls.
+
+See [`docs/SUBMISSION_CHECKLIST.md`](docs/SUBMISSION_CHECKLIST.md) for a
+requirement-by-requirement delivery checklist.
 
 ## Security and safety controls
 

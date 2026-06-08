@@ -55,7 +55,7 @@ Superset (or any repository). Devin is the execution engine. Changing
     └───────────────────────────────────────────┘
 ```
 
-**18 modules** | **68 tests** | **10 endpoints** | Dockerfile + docker-compose |
+**18 modules** | **74 tests** | **10 endpoints** | Dockerfile + docker-compose |
 Policy triage | Verification plans | Post-run evidence | Leadership dashboard |
 GitHub sync (real data) | Simulation mode (zero credits) | Full architecture docs at `docs/ARCHITECTURE.md`
 
