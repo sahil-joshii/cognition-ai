@@ -90,6 +90,7 @@ def build_report(db: Session) -> ReportOut:
             status=t.status.value,
             outcome=_outcome(t),
             evidence=_parse_json_dict(t.evidence),
+            policy_version=t.policy_version,
         )
         for t in tasks
     ]

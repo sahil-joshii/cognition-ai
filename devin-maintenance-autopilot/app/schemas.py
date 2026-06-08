@@ -124,6 +124,7 @@ class TaskEvidence(BaseModel):
     status: str
     outcome: str | None
     evidence: dict | None
+    policy_version: str | None = None
 
 
 class ReportOut(BaseModel):
